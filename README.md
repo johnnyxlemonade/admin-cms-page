@@ -94,9 +94,12 @@ function pageData(
 }
 ```
 
-Use `children(null, $locale)` for root pages, `searchSummaries()` for search
-results without media, and `links()` for canonical links across locales by page
-ID or template key. Use `isPublicInAnyLocale()` when checking a file's page owner.
+Use `children(null, $locale)` for root pages. For search results without media,
+`searchSummaries()` provides the description and any additional body text needed
+for ranking. Use `links()` for canonical links across locales by page ID or
+template key, or `languageAlternativeUrls()` for the locale-to-URL map of a
+single page. `isPublicInAnyLocale()` checks the same publication and hierarchy
+conditions in an existence query, for example when checking a file's page owner.
 
 ## Sitemap
 

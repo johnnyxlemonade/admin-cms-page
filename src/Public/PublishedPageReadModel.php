@@ -136,21 +136,9 @@ final readonly class PublishedPageReadModel
      */
     public function languageAlternatives(int $pageId, PublicLocaleResolution $locale): array
     {
-        if ($locale->getLocale() === null) {
-            return [];
-        }
-
         $alternatives = [];
-        $now = date('Y-m-d H:i:s');
-        foreach ($this->selector->enabledLocales() as $language) {
-            $row = $this->selector->tree($language, $now)->get($pageId);
-            if ($row === null) {
-                continue;
-            }
-            $alternatives[] = new PublishedPageLanguageAlternative(
-                $language,
-                $this->selector->publicUrl($locale, $row),
-            );
+        foreach ($this->languageAlternativeUrls($pageId, $locale) as $language => $url) {
+            $alternatives[] = new PublishedPageLanguageAlternative($language, $url);
         }
 
         return $alternatives;

@@ -24,6 +24,7 @@ final readonly class PublishedPageSummary
         private string $title,
         private string $publicUrl,
         private string $description,
+        private string $additionalContent = '',
     ) {}
 
     public function getId(): int
@@ -44,5 +45,13 @@ final readonly class PublishedPageSummary
     public function getDescription(): string
     {
         return $this->description;
+    }
+
+    /**
+     * Returns the page body when it was not used as the description
+     */
+    public function getAdditionalContent(): string
+    {
+        return $this->additionalContent;
     }
 }

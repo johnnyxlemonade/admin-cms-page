@@ -79,11 +79,6 @@ final readonly class PublishedPageSelector
         ));
     }
 
-    public function publicUrl(PublicLocaleResolution $locale, PublishedPageRow $row): string
-    {
-        return $this->urls->build($locale, $row->getLocale(), $row->getCanonicalPath());
-    }
-
     /**
      * @return list<PublishedPageRow>
      */
@@ -110,13 +105,15 @@ final readonly class PublishedPageSelector
 
         $query = $this->publishedQuery(date('Y-m-d H:i:s'), $language)
             ->select(['page.id', 'translation.title', 'route.path'])
-            ->selectRaw("COALESCE(translation.summary, translation.content, '') AS description");
+            ->selectRaw("COALESCE(translation.summary, translation.content, '') AS description")
+            ->selectRaw("CASE WHEN translation.summary IS NOT NULL THEN COALESCE(translation.content, '') ELSE '' END AS additional_content");
 
         return array_map(fn(array $row): PublishedPageSummary => new PublishedPageSummary(
             (int) $row['id'],
             (string) $row['title'],
             $this->urls->build($locale, $language, (string) $row['path']),
             (string) $row['description'],
+            (string) $row['additional_content'],
         ), $this->matchingPages($query, $term, $limit)->getArray());
     }
 
@@ -200,28 +197,10 @@ final readonly class PublishedPageSelector
             return false;
         }
 
-        foreach ($this->enabledLocales() as $language) {
-            if (isset($this->visibleRows($language, $now)[$pageId])) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function enabledLocales(): array
-    {
-        $rows = $this->database->table('system_language')
-            ->select(['code'])
-            ->where('enabled', 1)
-            ->orderBy('sort_order', 'ASC')
-            ->orderBy('code', 'ASC')
-            ->getArray();
-
-        return array_map(static fn(array $row): string => (string) $row['code'], $rows);
+        return $this->publishedQuery($now)
+            ->where('page.id', $pageId)
+            ->whereRaw(self::ROOTED_PAGE_CONDITION)
+            ->exists();
     }
 
     /**
