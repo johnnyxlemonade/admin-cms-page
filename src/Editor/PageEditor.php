@@ -170,7 +170,7 @@ final readonly class PageEditor implements
     {
         try {
             $actor = $this->actors->requireAuditActor();
-            $this->service->save(
+            $parentChanged = $this->service->save(
                 actor: $actor,
                 pageId: $id,
                 data: $data,
@@ -185,10 +185,13 @@ final readonly class PageEditor implements
             throw new EditorValidationException($exception->getMessage(), previous: $exception);
         }
 
+        $editUrl = $this->editUrl($id, (string) $data['locale']);
+
         return new EditorSaveResult(
             data: [
                 'id' => $id,
-                'editUrl' => $this->editUrl($id, (string) $data['locale']),
+                'editUrl' => $editUrl,
+                ...($parentChanged ? ['successUrl' => $editUrl] : []),
                 'editorFields' => isset($data['publication_state'])
                     ? CmsPublicationEditorValues::forLocale($this->updateData($id)['page']['translations'], (string) $data['locale'])
                     : [],

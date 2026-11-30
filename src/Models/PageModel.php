@@ -615,7 +615,7 @@ final class PageModel extends Model
     }
 
     /**
-     * Returns published translations for shared parent and template checks
+     * Returns published translations for shared template and route checks
      *
      * @return list<array<string,mixed>>
      */
@@ -626,24 +626,6 @@ final class PageModel extends Model
             ->where('page_id', $pageId)
             ->where('publication_state', CmsPublicationState::Published->value)
             ->getArray();
-    }
-
-    /**
-     * Reports whether a page has published descendants in a locale
-     *
-     * @param list<int> $descendantIds
-     */
-    public function hasPublishedDescendants(array $descendantIds, string $locale): bool
-    {
-        if ($descendantIds === []) {
-            return false;
-        }
-
-        return $this->translations()
-            ->whereIn('page_id', $descendantIds)
-            ->where('locale', $locale)
-            ->where('publication_state', CmsPublicationState::Published->value)
-            ->exists();
     }
 
     /**

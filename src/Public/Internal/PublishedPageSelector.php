@@ -24,7 +24,7 @@ use Lemonade\Cms\Routing\Module\PublicModuleStateResolverInterface;
 use Lemonade\Framework\Database\Database;
 
 /**
- * Selects published pages while enforcing visibility of their complete ancestor chains
+ * Selects published pages by their own localized publication and structural integrity
  *
  * @internal
  */
@@ -185,31 +185,38 @@ final readonly class PublishedPageSelector
             $byId[(int) $row['id']] = $row;
         }
 
-        $visible = [];
-        $visiting = [];
-        $isVisible = static function (int $pageId) use (&$isVisible, &$visible, &$visiting, $byId): bool {
-            if (isset($visible[$pageId])) {
-                return $visible[$pageId];
+        // A non-public ancestor still participates in structural checks.
+        $parents = array_column($rows, 'parent_id', 'id');
+        foreach ($parents as $parentId) {
+            if ($parentId !== null && !array_key_exists((int) $parentId, $parents)) {
+                $structure = $this->database->table('cms_page')
+                    ->select(['id', 'parent_id'])
+                    ->where('deleted_at', null)
+                    ->getArray();
+                $parents = array_column($structure, 'parent_id', 'id');
+                break;
             }
-            if (isset($visiting[$pageId])) {
+        }
+
+        $valid = [];
+        $visiting = [];
+        $hasValidHierarchy = static function (int $pageId) use (&$hasValidHierarchy, &$valid, &$visiting, $parents): bool {
+            if (isset($valid[$pageId])) {
+                return $valid[$pageId];
+            }
+            if (!array_key_exists($pageId, $parents) || isset($visiting[$pageId])) {
                 return false;
             }
 
             $visiting[$pageId] = true;
-            $parentId = $byId[$pageId]['parent_id'];
-            $result = $parentId === null || (
-                isset($byId[(int) $parentId]) && $isVisible((int) $parentId)
-            );
+            $parentId = $parents[$pageId];
+            $result = $parentId === null || $hasValidHierarchy((int) $parentId);
             unset($visiting[$pageId]);
-            $visible[$pageId] = $result;
+            $valid[$pageId] = $result;
 
             return $result;
         };
 
-        foreach (array_keys($byId) as $pageId) {
-            $isVisible($pageId);
-        }
-
-        return array_filter($byId, static fn(array $row): bool => $visible[(int) $row['id']]);
+        return array_filter($byId, $hasValidHierarchy, ARRAY_FILTER_USE_KEY);
     }
 }

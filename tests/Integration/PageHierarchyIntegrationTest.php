@@ -21,7 +21,38 @@ use Lemonade\Cms\Page\Tests\Integration\Support\PageIntegrationTestCase;
  */
 final class PageHierarchyIntegrationTest extends PageIntegrationTestCase
 {
-    public function testPublishedChildRequiresPublishedParentAndMovesItsCanonicalSubtree(): void
+    public function testRemovingAndRestoringParentReloadsEditorWithMovedCanonicalSubtree(): void
+    {
+        $environment = $this->environment();
+        $a = $environment->create();
+        $b = $environment->create();
+        $c = $environment->create();
+        $child = $this->pagePayload('B', 'content');
+        $underA = ['parent_id' => 'page-' . $a] + $child;
+        $environment->save($a, $this->pagePayload('A', 'content'));
+        $environment->save($b, $underA);
+        $environment->save($c, ['parent_id' => 'page-' . $b] + $this->pagePayload('C', 'content'));
+        $this->assertEditorLocation($b, $a, 'a/b');
+
+        $response = $environment->save($b, $child);
+        $this->assertEditorLocation($b, null, 'b');
+        $this->assertEditorLocation($c, $b, 'b/c');
+        self::assertSame($response['data']['editUrl'], $response['data']['successUrl']);
+
+        $environment->changeUrl($b, 'cs', 'b');
+        $environment->save($b, $underA);
+        $this->assertEditorLocation($b, $a, 'a/b');
+        $this->assertEditorLocation($c, $b, 'a/b/c');
+    }
+
+    private function assertEditorLocation(int $pageId, ?int $parentId, string $path): void
+    {
+        $page = $this->environment()->getEditor()->updateData('cms.page', $pageId)->data()['page'];
+        self::assertSame($parentId, $page['parent_id']);
+        self::assertSame($path, array_column($page['translations'], 'canonical_path', 'locale')['cs']);
+    }
+
+    public function testPublishedChildCanMoveUnderDraftParentAndParentCanBeUnpublished(): void
     {
         $environment = $this->environment();
         $database = $environment->getDatabase();
@@ -35,15 +66,8 @@ final class PageHierarchyIntegrationTest extends PageIntegrationTestCase
 
         $environment->save($parentId, $parent);
         $environment->save($childId, $child);
-        $snapshot = $environment->contentSnapshot();
-
-        $response = $environment->save(
-            $childId,
-            ['parent_id' => 'page-' . $parentId] + $child,
-            422,
-        );
-        self::assertArrayHasKey('parent_id', $response['errors']);
-        self::assertSame($snapshot, $environment->contentSnapshot());
+        $environment->save($childId, ['parent_id' => 'page-' . $parentId] + $child);
+        $this->assertEditorLocation($childId, $parentId, 'parent/contact');
 
         $environment->save($parentId, [
             'publication_state' => '2',
@@ -55,8 +79,24 @@ final class PageHierarchyIntegrationTest extends PageIntegrationTestCase
             ($database->table('cms_route')->where('entity_id', $childId)->where('locale', 'cs')->first() ?? [])['path'],
         );
 
-        $environment->save($parentId, ['publication_state' => '1'] + $parent, 422);
+        $environment->save($parentId, ['publication_state' => '1'] + $parent);
         $environment->save($parentId, ['parent_id' => 'page-' . $childId] + $parent, 422);
+    }
+
+    public function testPublishedPageCanMoveUnderScheduledParent(): void
+    {
+        $environment = $this->environment();
+        $parentId = $environment->create();
+        $childId = $environment->create();
+        $parent = ['publication_state' => '2'] + $this->pagePayload('A', 'content');
+        $child = ['publication_state' => '2', 'published_at' => '2020-11-24T19:03']
+            + $this->pagePayload('B', 'content');
+        $underParent = ['parent_id' => 'page-' . $parentId] + $child;
+
+        $environment->save($parentId, ['published_at' => '2099-11-24T19:04'] + $parent);
+        $environment->save($childId, $child);
+        $environment->save($childId, $underParent);
+        $this->assertEditorLocation($childId, $parentId, 'a/b');
     }
 
     public function testSharedTreeAndTemplateRemainValidAcrossLocales(): void
@@ -82,12 +122,7 @@ final class PageHierarchyIntegrationTest extends PageIntegrationTestCase
 
         $draftParentId = $environment->create();
         $environment->save($draftParentId, $this->pagePayload('Draft parent', 'content'));
-        $snapshot = $environment->contentSnapshot();
-        $environment->save(
-            $childId,
-            ['parent_id' => 'page-' . $draftParentId] + $english,
-            422,
-        );
-        self::assertSame($snapshot, $environment->contentSnapshot());
+        $environment->save($childId, ['parent_id' => 'page-' . $draftParentId] + $english);
+        $this->assertEditorLocation($childId, $draftParentId, 'draft-parent/child');
     }
 }

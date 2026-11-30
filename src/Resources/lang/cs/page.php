@@ -138,8 +138,6 @@ return [
         'parent_invalid' => 'Zvolená nadřazená stránka neexistuje',
         'parent_cycle' => 'Stránku nelze přesunout pod sebe ani jejího potomka',
         'parent_locale_route_missing' => 'Nadřazená stránka nemá URL v tomto jazyce',
-        'parent_not_published' => 'Nejprve publikujte nadřazenou stránku v tomto jazyce',
-        'unpublish_has_published_children' => 'Nejprve zrušte publikaci podřízených stránek',
         'delete_has_children' => 'Nejprve přesuňte nebo smažte podřízené stránky',
         'route_inconsistent' => 'Podstrom stránky obsahuje nekonzistentní URL',
         'save_failed' => 'Stránku se nepodařilo uložit',

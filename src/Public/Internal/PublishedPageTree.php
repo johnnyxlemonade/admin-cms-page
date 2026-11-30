@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Lemonade\Cms\Page\Public\Internal;
 
 /**
- * Represents one locale-specific snapshot whose complete ancestor chains are publicly visible
+ * Represents one locale-specific snapshot of publicly visible pages
  *
  * @internal
  */
@@ -59,10 +59,6 @@ final readonly class PublishedPageTree
      */
     public function children(?int $parentId): array
     {
-        if ($parentId !== null && !isset($this->rowsById[$parentId])) {
-            return [];
-        }
-
         $children = array_values(array_filter(
             $this->rowsById,
             static fn(PublishedPageRow $row): bool => $row->getParentId() === $parentId,
@@ -95,7 +91,7 @@ final readonly class PublishedPageTree
         while ($parentId !== null) {
             $parent = $this->rowsById[$parentId] ?? null;
             if ($parent === null) {
-                return [];
+                break;
             }
             $ancestors[] = $parent;
             $parentId = $parent->getParentId();

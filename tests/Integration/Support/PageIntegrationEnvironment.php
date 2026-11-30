@@ -59,6 +59,7 @@ use Lemonade\Cms\Routing\Cms\CmsReservedPathGuard;
 use Lemonade\Cms\Routing\Cms\CmsRouteCandidateResolver;
 use Lemonade\Cms\Routing\Cms\CmsRouteRepository;
 use Lemonade\Cms\Routing\Cms\CmsRouteReservationService;
+use Lemonade\Cms\Routing\Cms\PublicCmsRouteRegistrar;
 use Lemonade\Cms\Routing\Locale\PublicLocaleRegistryInterface;
 use Lemonade\Cms\Routing\Locale\PublicLocaleSnapshot;
 use Lemonade\Framework\Cache\CacheManager;
@@ -308,6 +309,15 @@ final readonly class PageIntegrationEnvironment
         return $this->responseData($response, $status);
     }
 
+    public function changeUrl(int $pageId, string $locale, string $segment): void
+    {
+        $response = $this->controller->entity('pages', $pageId, $this->request('change-url', [
+            'locale' => $locale,
+            'url_segment' => $segment,
+        ]));
+        $this->responseData($response, 200);
+    }
+
     /**
      * Replaces super-admin access with explicitly named permissions
      *
@@ -406,7 +416,9 @@ final readonly class PageIntegrationEnvironment
                 return new PublicLocaleSnapshot('cs', ['cs', 'en'], ['cs', 'en']);
             }
         };
-        $guard = new CmsReservedPathGuard(new Router(), new ServerRequest('GET', '/'), $locales);
+        $router = new Router();
+        (new PublicCmsRouteRegistrar())->registerRoutes($router);
+        $guard = new CmsReservedPathGuard($router, new ServerRequest('GET', '/'), $locales);
 
         return new CmsRouteReservationService(
             new CmsRouteRepository($database),

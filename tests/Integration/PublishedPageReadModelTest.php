@@ -96,7 +96,7 @@ final class PublishedPageReadModelTest extends TestCase
         self::assertSame('archiv, kořen', $root->getKeywords());
     }
 
-    public function testVisibilityRequiresEveryPublishedAncestorAndRejectsCycles(): void
+    public function testVisibilityUsesOwnPublicationAndRejectsInvalidHierarchy(): void
     {
         $this->addLanguage('cs', enabled: true, default: true, order: 1);
         foreach ([
@@ -119,7 +119,7 @@ final class PublishedPageReadModelTest extends TestCase
         $this->addTranslation(2, 'cs', CmsPublicationState::Published, 'Child', '2020-01-01 00:00:00');
         $this->addTranslation(3, 'cs', CmsPublicationState::Published, 'Future', '2999-01-01 00:00:00');
         $this->addTranslation(4, 'cs', CmsPublicationState::Draft, 'Draft', null);
-        $this->addTranslation(5, 'cs', CmsPublicationState::Published, 'Hidden child', '2020-01-01 00:00:00');
+        $this->addTranslation(5, 'cs', CmsPublicationState::Published, 'Public child', '2020-01-01 00:00:00');
         $this->addTranslation(6, 'cs', CmsPublicationState::Published, 'Cycle A', '2020-01-01 00:00:00');
         $this->addTranslation(7, 'cs', CmsPublicationState::Published, 'Cycle B', '2020-01-01 00:00:00');
         $this->addTranslation(8, 'cs', CmsPublicationState::Published, 'No route', '2020-01-01 00:00:00');
@@ -132,12 +132,18 @@ final class PublishedPageReadModelTest extends TestCase
 
         $reader = $this->reader();
         self::assertNotNull($reader->record(2, $this->locale()));
-        foreach ([3, 4, 5, 6, 7, 8, 9, 10] as $hiddenId) {
+        self::assertSame([5], $this->ids($reader->children(4, $this->locale())));
+        foreach ([3, 4, 6, 7, 8, 9, 10] as $hiddenId) {
             self::assertNull($reader->record($hiddenId, $this->locale()), 'Hidden page ' . $hiddenId);
         }
 
+        $this->database()->statement('UPDATE cms_page SET parent_id = 3 WHERE id = 5');
+        $this->database()->statement("UPDATE cms_route SET path = 'page-3/child' WHERE entity_id = 5");
+        self::assertSame('/page-3/child', $reader->record(5, $this->locale())?->getPublicUrl());
+        self::assertNull($reader->record(3, $this->locale()));
+
         $this->database()->statement("UPDATE cms_route SET deleted_at = '2025-01-05 00:00:00' WHERE entity_id = 1");
-        self::assertNull($reader->record(2, $this->locale()));
+        self::assertNotNull($reader->record(2, $this->locale()));
     }
 
     public function testTreeNavigationPreservesSiblingOrderAndBatchesHydration(): void

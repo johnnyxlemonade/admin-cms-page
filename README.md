@@ -59,7 +59,8 @@ validation continues to apply. Template definitions expose `getKey()` and
 
 `PublishedPageReadModel` is registered by the package. It returns only pages in
 an enabled locale with a published translation, an active canonical route, and
-an entirely visible ancestor chain. Soft-deleted pages, future publication
+a valid hierarchy. A draft or scheduled ancestor contributes its canonical path
+to the child URL. Each page follows its own publication schedule. Soft-deleted pages, future publication
 times and invalid hierarchies are excluded. Template codes remain available to
 the host even when its public renderer does not support them.
 
@@ -99,7 +100,7 @@ can turn this path into an absolute URL and render its own HTML and media URLs.
 Files use the shared `FileMetadata` contract; downloads still require the
 host's public attachment access check.
 `search()` matches a published page's title, summary or content in the database,
-then applies the same locale, canonical route and complete ancestor visibility
+then applies the same locale, canonical route and publication
 rules as `record()`. It returns at most the requested number of typed pages with
 media loaded in one batch.
 
@@ -152,7 +153,7 @@ Register this provider under `config.sitemap.providers` in the host's
 `Discovery.yaml`.
 `getUpdatedAt()` is the latest change to the page, its translation or canonical
 route. The candidate query uses one narrow projection for the locale and checks
-every ancestor; it does not load page bodies or media.
+structural integrity without loading page bodies or media.
 
 `isPublicInAnyLocale($pageId)` supports public attachment owner checks; hosts
 may also require a template their renderer supports. Sitemap candidates and

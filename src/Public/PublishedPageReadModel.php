@@ -46,7 +46,7 @@ final readonly class PublishedPageReadModel
     }
 
     /**
-     * Returns one visible page translation or null when its ancestor chain is unavailable
+     * Returns one visible page translation or null when the page is unavailable
      */
     public function record(int $pageId, PublicLocaleResolution $locale): ?PublishedPage
     {

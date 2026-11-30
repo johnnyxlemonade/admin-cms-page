@@ -90,8 +90,9 @@ final readonly class PageService
      * Saves global settings, one translation and publication state in one transaction
      *
      * @param array<string,mixed> $data
+     * @return bool Whether the page moved to a different parent
      */
-    public function save(AuditActor $actor, int $pageId, array $data): void
+    public function save(AuditActor $actor, int $pageId, array $data): bool
     {
         $input = CmsContentInput::fromEditor($data);
         $locale = $input->getLocale();
@@ -106,7 +107,7 @@ final readonly class PageService
         $requestedState = $input->hasPublication() ? CmsPublicationState::from((int) $input->getPublicationState()) : null;
         $publishedAtInput = (string) $input->getPublishedAt();
 
-        $this->events->execute(
+        return $this->events->execute(
             $actor,
             function (TransactionalEventCollector $events) use (
                 $actor,
@@ -123,7 +124,7 @@ final readonly class PageService
                 $keywords,
                 $requestedState,
                 $publishedAtInput,
-            ): void {
+            ): bool {
                 $now = date('Y-m-d H:i:s');
                 $treeRows = $this->pages->activeTreeForUpdate();
                 $tree = new PageHierarchy($treeRows);
@@ -151,14 +152,7 @@ final readonly class PageService
                         continue;
                     }
                     $this->assertTemplateCanBeSaved($templateKey, (string) $currentPage['template_key'], CmsPublicationState::Published);
-                    $this->assertPublication(
-                        $pageId,
-                        (string) $published['locale'],
-                        $parentId,
-                        CmsPublicationState::Published,
-                        $published['published_at'] === null ? null : (string) $published['published_at'],
-                        $tree->descendantIds($pageId),
-                    );
+                    $this->assertPublishedRoute($pageId, (string) $published['locale'], CmsPublicationState::Published);
                 }
                 $currentParentId = $currentPage['parent_id'] === null ? null : (int) $currentPage['parent_id'];
                 $subtreeIds = $tree->descendantIds($pageId);
@@ -171,7 +165,7 @@ final readonly class PageService
                     title: $title,
                     subtreeIds: $subtreeIds,
                 );
-                $this->assertPublication($pageId, $locale, $parentId, $publication->getState(), $publication->getPublishedAt(), $subtreeIds);
+                $this->assertPublishedRoute($pageId, $locale, $publication->getState());
                 if (!$routesChanged && $this->isSaveNoOp(
                     pageId: $pageId,
                     currentPage: $currentPage,
@@ -190,7 +184,7 @@ final readonly class PageService
                 )) {
                     $events->noOp();
 
-                    return;
+                    return false;
                 }
                 $sortOrder = $currentParentId === $parentId
                     ? (int) $currentPage['sort_order']
@@ -236,6 +230,8 @@ final readonly class PageService
                         ['locale' => $locale],
                     ));
                 }
+
+                return $currentParentId !== $parentId;
             },
         );
     }
@@ -634,42 +630,12 @@ final readonly class PageService
     }
 
     /**
-     * Validates hierarchy availability even when publication is unchanged
-     *
-     * @param list<int> $subtreeIds
+     * Requires a localized canonical route for a published page
      */
-    private function assertPublication(
-        int $pageId,
-        string $locale,
-        ?int $parentId,
-        CmsPublicationState $state,
-        ?string $publishedAt,
-        array $subtreeIds,
-    ): void {
-        $descendantIds = array_values(array_filter(
-            $subtreeIds,
-            static fn(int $descendantId): bool => $descendantId !== $pageId,
-        ));
-        if ($state !== CmsPublicationState::Published
-            && $this->pages->hasPublishedDescendants($descendantIds, $locale)
-        ) {
-            throw new CmsContentValidationException(['publication_state' => 'page.validation.unpublish_has_published_children']);
-        }
-        if ($state === CmsPublicationState::Published) {
-            if (!$this->routes->hasReservation('cms.page', $pageId, $locale)) {
-                throw new CmsContentValidationException(['url_segment' => 'page.validation.url_required']);
-            }
-            if ($parentId !== null) {
-                $parent = $this->pages->translation($parentId, $locale);
-                if ($parent === null
-                    || (int) $parent['publication_state'] !== CmsPublicationState::Published->value
-                    || $parent['published_at'] === null
-                    || $publishedAt === null
-                    || (string) $parent['published_at'] > $publishedAt
-                ) {
-                    throw new CmsContentValidationException(['parent_id' => 'page.validation.parent_not_published']);
-                }
-            }
+    private function assertPublishedRoute(int $pageId, string $locale, CmsPublicationState $state): void
+    {
+        if ($state === CmsPublicationState::Published && !$this->routes->hasReservation('cms.page', $pageId, $locale)) {
+            throw new CmsContentValidationException(['url_segment' => 'page.validation.url_required']);
         }
     }
 

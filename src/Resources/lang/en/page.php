@@ -138,8 +138,6 @@ return [
         'parent_invalid' => 'The selected parent does not exist',
         'parent_cycle' => 'A page cannot be moved below itself or one of its descendants',
         'parent_locale_route_missing' => 'The parent has no URL in this language',
-        'parent_not_published' => 'Publish the parent page in this language first',
-        'unpublish_has_published_children' => 'Unpublish the child pages first',
         'delete_has_children' => 'Move or delete child pages first',
         'route_inconsistent' => 'The page subtree contains inconsistent URLs',
         'save_failed' => 'The page could not be saved',
