@@ -128,6 +128,7 @@ return [
         'url_required' => 'The page needs a canonical URL before it can be published',
         'page_title_max_length' => 'Browser title may not exceed 180 characters',
         'meta_description_max_length' => 'Meta description may not exceed 255 characters',
+        'keywords_max_length' => 'Keywords may not exceed 180 characters',
         'sort_order_invalid' => 'Sibling order must be a non-negative integer',
         'template_invalid' => 'Select a valid page template',
         'publication_invalid' => 'The publication state is invalid',

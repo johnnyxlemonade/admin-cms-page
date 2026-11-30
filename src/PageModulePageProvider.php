@@ -165,7 +165,6 @@ final readonly class PageModulePageProvider implements ModuleIndexPageProviderIn
             data: [
                 'adminEditor' => $this->adminEditorDefinitions->create(
                     page: $page,
-                    otherPublishedLocale: $otherPublishedLocale,
                     contentLocale: $selected['code'],
                     canPublish: $this->authorization->canForOwner(
                         'cms.page.publish',
@@ -199,6 +198,7 @@ final readonly class PageModulePageProvider implements ModuleIndexPageProviderIn
                         labelKey: 'admin.file_upload.attachments',
                         helpKey: 'admin.file_upload.attachments_help',
                     ),
+                    otherPublishedLocale: $otherPublishedLocale,
                 ),
                 'adminEditorContext' => new AdminEditorRenderContext(
                     values: [
@@ -207,6 +207,7 @@ final readonly class PageModulePageProvider implements ModuleIndexPageProviderIn
                         'content' => (string) ($translation['content'] ?? ''),
                         'page_title' => (string) ($translation['page_title'] ?? ''),
                         'meta_description' => (string) ($translation['meta_description'] ?? ''),
+                        'keywords' => (string) ($translation['keywords'] ?? ''),
                         'url_segment' => $canonicalPath === '' ? '' : basename($canonicalPath),
                         'parent_id' => $page['parent_id'] === null ? '' : 'page-' . (int) $page['parent_id'],
                         'template_key' => (string) ($page['template_key'] ?? ''),

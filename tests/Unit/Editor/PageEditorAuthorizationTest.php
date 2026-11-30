@@ -49,6 +49,7 @@ final class PageEditorAuthorizationTest extends TestCase
         self::assertSame('cms.page.publish_own', $fields['published_at']);
         self::assertNull($fields['title']);
         self::assertNull($fields['summary']);
+        self::assertNull($fields['keywords']);
         self::assertArrayNotHasKey('owner_id', $fields);
         self::assertArrayNotHasKey('url_segment', $fields);
         self::assertArrayNotHasKey('url_segment_edited', $fields);

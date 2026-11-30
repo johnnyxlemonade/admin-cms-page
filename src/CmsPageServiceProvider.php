@@ -15,19 +15,14 @@ declare(strict_types=1);
 namespace Lemonade\Cms\Page;
 
 use Lemonade\Admin\Action\ModuleActionRegistry;
-use Lemonade\Admin\Action\StandardEditorAction;
 use Lemonade\Admin\DataGrid\DataGridRegistry;
-use Lemonade\Admin\Editor\EditorDispatcher;
 use Lemonade\Admin\Editor\EditorRegistry;
-use Lemonade\Admin\Identity\LocalActorGuard;
 use Lemonade\Admin\Localization\ClientTranslationGroupRegistry;
 use Lemonade\Admin\Page\ModulePageRegistry;
 use Lemonade\Cms\Page\Actions\PageActionRegistrar;
-use Lemonade\Cms\Page\Actions\PageReorderAction;
 use Lemonade\Cms\Page\DataGrid\PageDataGrid;
 use Lemonade\Cms\Page\Editor\PageEditor;
 use Lemonade\Cms\Page\Public\PublishedPageReadModel;
-use Lemonade\Cms\Page\Services\PageService;
 use Lemonade\Cms\Page\Template\PageTemplateProvider;
 use Lemonade\Cms\Page\Template\PageTemplateProviderInterface;
 use Lemonade\Framework\Container\ContainerBuilderInterface;
@@ -50,33 +45,19 @@ final readonly class CmsPageServiceProvider implements ServiceProviderInterface,
         $container->scoped(PublishedPageReadModel::class, PublishedPageReadModel::class);
         $container->scoped(
             PageActionRegistrar::CREATE_HANDLER,
-            static fn(ContainerInterface $container): StandardEditorAction => StandardEditorAction::create(
-                $container->get(EditorDispatcher::class),
-                ModuleManifest::CODE,
-            ),
+            CmsPageServiceFactory::makeCreateAction(...),
         );
         $container->scoped(
             PageActionRegistrar::SAVE_HANDLER,
-            static fn(ContainerInterface $container): StandardEditorAction => StandardEditorAction::save(
-                $container->get(EditorDispatcher::class),
-                ModuleManifest::CODE,
-            ),
+            CmsPageServiceFactory::makeSaveAction(...),
         );
         $container->scoped(
             PageActionRegistrar::MOVE_UP_HANDLER,
-            static fn(ContainerInterface $container): PageReorderAction => new PageReorderAction(
-                $container->get(PageService::class),
-                $container->get(LocalActorGuard::class),
-                -1,
-            ),
+            CmsPageServiceFactory::makeMoveUpAction(...),
         );
         $container->scoped(
             PageActionRegistrar::MOVE_DOWN_HANDLER,
-            static fn(ContainerInterface $container): PageReorderAction => new PageReorderAction(
-                $container->get(PageService::class),
-                $container->get(LocalActorGuard::class),
-                1,
-            ),
+            CmsPageServiceFactory::makeMoveDownAction(...),
         );
     }
 

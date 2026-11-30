@@ -16,35 +16,28 @@ namespace Lemonade\Cms\Page\Public;
 
 use DateTimeImmutable;
 use Lemonade\Admin\File\FileMetadata;
+use Lemonade\Admin\File\PublishedMedia;
 use Lemonade\Admin\File\PublishedMediaInterface;
+use Lemonade\Cms\Content\PublishedIdentity;
+use Lemonade\Cms\Content\PublishedPublication;
+use Lemonade\Cms\Content\PublishedSeo;
+use Lemonade\Cms\Page\Public\Internal\PublishedPageContent;
+use Lemonade\Cms\Page\Public\Internal\PublishedPageHierarchy;
+use Lemonade\Cms\Page\Public\Internal\PublishedPageRendering;
 
 /**
- * Represents a publicly visible page translation with its system content and media
+ * Represents a publicly visible page while preserving its tree and rendering semantics
  */
 final readonly class PublishedPage implements PublishedMediaInterface
 {
-    /**
-     * Creates a complete public page projection
-     *
-     * @param list<FileMetadata> $gallery
-     * @param list<FileMetadata> $attachments
-     */
     public function __construct(
-        private int $id,
-        private ?int $parentId,
-        private string $templateKey,
-        private string $locale,
-        private string $title,
-        private ?string $summary,
-        private ?string $content,
-        private ?string $pageTitle,
-        private ?string $metaDescription,
-        private DateTimeImmutable $publishedAt,
-        private DateTimeImmutable $updatedAt,
-        private string $publicUrl,
-        private ?FileMetadata $thumbnail,
-        private array $gallery,
-        private array $attachments,
+        private PublishedIdentity $identity,
+        private PublishedPageContent $content,
+        private PublishedSeo $seo,
+        private PublishedPublication $publication,
+        private PublishedPageHierarchy $hierarchy,
+        private PublishedPageRendering $rendering,
+        private PublishedMedia $media,
     ) {}
 
     /**
@@ -52,7 +45,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getId(): int
     {
-        return $this->id;
+        return $this->identity->getId();
     }
 
     /**
@@ -60,7 +53,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getParentId(): ?int
     {
-        return $this->parentId;
+        return $this->hierarchy->getParentId();
     }
 
     /**
@@ -68,7 +61,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getTemplateKey(): string
     {
-        return $this->templateKey;
+        return $this->rendering->getTemplateKey();
     }
 
     /**
@@ -76,7 +69,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getLocale(): string
     {
-        return $this->locale;
+        return $this->identity->getLocale();
     }
 
     /**
@@ -84,7 +77,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getTitle(): string
     {
-        return $this->title;
+        return $this->content->getTitle();
     }
 
     /**
@@ -92,7 +85,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getSummary(): ?string
     {
-        return $this->summary;
+        return $this->content->getSummary();
     }
 
     /**
@@ -100,7 +93,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getContent(): ?string
     {
-        return $this->content;
+        return $this->content->getContent();
     }
 
     /**
@@ -108,7 +101,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getPageTitle(): ?string
     {
-        return $this->pageTitle;
+        return $this->seo->getPageTitle();
     }
 
     /**
@@ -116,7 +109,15 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getMetaDescription(): ?string
     {
-        return $this->metaDescription;
+        return $this->seo->getMetaDescription();
+    }
+
+    /**
+     * Returns the optional SEO keywords
+     */
+    public function getKeywords(): ?string
+    {
+        return $this->seo->getKeywords();
     }
 
     /**
@@ -124,7 +125,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getPublishedAt(): DateTimeImmutable
     {
-        return $this->publishedAt;
+        return $this->publication->getPublishedAt();
     }
 
     /**
@@ -132,7 +133,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getUpdatedAt(): DateTimeImmutable
     {
-        return $this->updatedAt;
+        return $this->publication->getUpdatedAt();
     }
 
     /**
@@ -140,7 +141,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getPublicUrl(): string
     {
-        return $this->publicUrl;
+        return $this->identity->getPublicUrl();
     }
 
     /**
@@ -148,7 +149,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getThumbnail(): ?FileMetadata
     {
-        return $this->thumbnail;
+        return $this->media->getThumbnail();
     }
 
     /**
@@ -158,7 +159,7 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getGallery(): array
     {
-        return $this->gallery;
+        return $this->media->getGallery();
     }
 
     /**
@@ -168,6 +169,6 @@ final readonly class PublishedPage implements PublishedMediaInterface
      */
     public function getAttachments(): array
     {
-        return $this->attachments;
+        return $this->media->getAttachments();
     }
 }

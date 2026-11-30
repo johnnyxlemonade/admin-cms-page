@@ -46,8 +46,8 @@ final class PageConcurrencyContractTest extends TestCase
         );
         $pages = new PageModel($driver);
 
-        $pages->saveTranslation(7, 'en', 'Contact', 'English intro', null, null, null, '2026-10-27 10:00:00', null);
-        $pages->saveTranslation(7, 'cs', 'Kontakt', 'Český úvod', null, null, null, '2026-10-27 10:01:00', 11);
+        $pages->saveTranslation(7, 'en', 'Contact', 'English intro', null, null, null, null, '2026-10-27 10:00:00', null);
+        $pages->saveTranslation(7, 'cs', 'Kontakt', 'Český úvod', null, null, null, null, '2026-10-27 10:01:00', 11);
 
         self::assertCount(2, $queries);
         self::assertStringContainsString('summary', $queries[0]);

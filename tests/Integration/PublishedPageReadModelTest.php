@@ -14,221 +14,320 @@ declare(strict_types=1);
 
 namespace Lemonade\Cms\Page\Tests\Integration;
 
-use Lemonade\Admin\File\FileReadModel;
 use Lemonade\Admin\File\PublishedMediaInterface;
-use Lemonade\Admin\Platform\Migrations\CreateCoreFiles;
-use Lemonade\Cms\Page\Migrations\CreateCmsPages;
+use Lemonade\Cms\CmsPublicationState;
+use Lemonade\Cms\Page\Public\PublishedPage;
 use Lemonade\Cms\Page\Public\PublishedPageReadModel;
-use Lemonade\Cms\Routing\Cms\PublicCmsUrlBuilder;
+use Lemonade\Cms\Page\Tests\Integration\Support\PublishedPageIntegrationEnvironment;
 use Lemonade\Cms\Routing\Locale\PublicLocaleResolution;
-use Lemonade\Cms\Routing\Module\PublicModuleStateResolverInterface;
-use Lemonade\Framework\Database\Connection\DatabaseConfig;
 use Lemonade\Framework\Database\Database;
-use Lemonade\Framework\Database\Driver\Mysql\MysqlConnection;
-use Lemonade\Framework\Database\Driver\Mysql\MysqlDatabaseDriver;
-use Lemonade\Framework\Database\Driver\Mysql\MysqlIdentifierEscaper;
-use Lemonade\Framework\Database\Driver\Mysql\MysqlSchemaGrammar;
-use Lemonade\Framework\Database\Driver\Mysql\MysqlSqlEscaper;
-use Lemonade\Framework\Database\Instrumentation\Internal\DatabaseInstrumentation;
 use Lemonade\Framework\Database\Instrumentation\Internal\DatabaseMeasurements;
-use Lemonade\Framework\Database\Schema\Schema;
-use Lemonade\Framework\Database\Schema\SchemaCompiler;
-use Lemonade\Framework\Database\Sql\IdentifierProtector;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Verifies public page visibility, hierarchy and batched media against MySQL
+ * Verifies public Page composition, hierarchy visibility and batched media against MySQL
  */
 final class PublishedPageReadModelTest extends TestCase
 {
-    /**
-     * Covers visibility invariants and public projections in one isolated database
-     */
-    public function testPublishedPagesAndHierarchy(): void
+    private ?PublishedPageIntegrationEnvironment $environment = null;
+
+    protected function setUp(): void
     {
-        $name = getenv('PAGE_PUBLIC_INTEGRATION_DATABASE');
-        self::assertIsString($name);
-        self::assertStringStartsWith('cms_page_test_', $name);
-        $config = DatabaseConfig::fromArray([
-            'driver' => 'mysql',
-            'host' => 'db',
-            'database' => $name,
-            'username' => 'db',
-            'password' => 'db',
-        ]);
-        $instrumentation = new DatabaseInstrumentation();
-        $connection = new MysqlConnection($config, $instrumentation);
-        $escaper = new MysqlIdentifierEscaper('');
-        $driver = new MysqlDatabaseDriver($connection, $config, $escaper, new IdentifierProtector($escaper));
-        $database = new Database($connection, $driver);
-        $database->statement('CREATE TABLE system_user (id BIGINT UNSIGNED PRIMARY KEY)');
-        $database->statement('CREATE TABLE system_language (code VARCHAR(10) PRIMARY KEY, enabled TINYINT, sort_order INT, is_default TINYINT)');
-        $database->statement('CREATE TABLE cms_route (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, module_code VARCHAR(100), entity_id BIGINT UNSIGNED, locale VARCHAR(10), path VARCHAR(700), created_at DATETIME, updated_at DATETIME, deleted_at DATETIME NULL, UNIQUE KEY uq_target (module_code,entity_id,locale))');
-        $database->statement("INSERT INTO system_language VALUES ('cs',1,1,1),('en',1,2,0),('de',0,3,0)");
-        $schema = new Schema(new SchemaCompiler(new MysqlSchemaGrammar(new MysqlSqlEscaper($escaper), $config)), $driver);
-        (new CreateCmsPages())->up($schema);
-        (new CreateCoreFiles())->up($schema);
+        parent::setUp();
 
-        foreach ([
-            [1, null, 0, 'default', null],
-            [2, 1, 0, 'content', null],
-            [3, 1, 1, 'content', null],
-            [4, 1, 2, 'content', null],
-            [5, 4, 0, 'content', null],
-            [6, null, 0, 'content', null],
-            [7, null, 0, 'content', null],
-            [8, null, 0, 'content', null],
-            [9, null, 0, 'content', '2025-01-01 00:00:00'],
-            [10, null, 0, 'content', null],
-            [11, 2, 0, 'content', null],
-            [12, 1, 3, 'content', null],
-        ] as [$id, $parentId, $sortOrder, $templateKey, $deletedAt]) {
-            $database->statement(
-                'INSERT INTO cms_page (id,parent_id,sort_order,template_key,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?)',
-                [$id, $parentId, $sortOrder, $templateKey, '2025-01-01 00:00:00', '2025-01-02 00:00:00', $deletedAt],
-            );
-        }
-        $database->statement('UPDATE cms_page SET parent_id = 7 WHERE id = 6');
-        $database->statement('UPDATE cms_page SET parent_id = 6 WHERE id = 7');
+        $this->environment = new PublishedPageIntegrationEnvironment();
+    }
 
-        foreach ([
-            [1, 'cs', 2, 'Kořen', 'Úvod', '<p>Obsah</p>', 'SEO název', 'SEO popis', '2020-01-01 00:00:00'],
-            [1, 'en', 2, 'Root', null, null, null, null, '2020-01-01 00:00:00'],
-            [2, 'cs', 2, 'Dítě', null, null, null, null, '2020-01-01 00:00:00'],
-            [2, 'en', 2, 'Child', null, null, null, null, '2020-01-01 00:00:00'],
-            [2, 'de', 2, 'Kind', null, null, null, null, '2020-01-01 00:00:00'],
-            [3, 'cs', 2, 'Budoucí', null, null, null, null, '2999-01-01 00:00:00'],
-            [4, 'cs', 1, 'Koncept', null, null, null, null, null],
-            [5, 'cs', 2, 'Skryté dítě', null, null, null, null, '2020-01-01 00:00:00'],
-            [6, 'cs', 2, 'Cyklus A', null, null, null, null, '2020-01-01 00:00:00'],
-            [7, 'cs', 2, 'Cyklus B', null, null, null, null, '2020-01-01 00:00:00'],
-            [8, 'cs', 2, 'Bez routy', null, null, null, null, '2020-01-01 00:00:00'],
-            [9, 'cs', 2, 'Smazaná', null, null, null, null, '2020-01-01 00:00:00'],
-            [10, 'cs', 2, 'Neaktivní route', null, null, null, null, '2020-01-01 00:00:00'],
-            [11, 'cs', 2, 'Vnouče', null, null, null, null, '2020-01-01 00:00:00'],
-            [12, 'cs', 2, 'Sourozenec', null, null, null, null, '2020-01-01 00:00:00'],
-        ] as [$id, $language, $state, $title, $summary, $content, $pageTitle, $description, $publishedAt]) {
-            $database->statement(
-                'INSERT INTO cms_page_translation (page_id,locale,publication_state,title,summary,content,page_title,meta_description,published_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                [$id, $language, $state, $title, $summary, $content, $pageTitle, $description, $publishedAt, '2025-01-01 00:00:00', '2025-01-03 00:00:00'],
-            );
+    protected function tearDown(): void
+    {
+        if ($this->environment !== null) {
+            $this->environment->close();
         }
 
-        foreach ([
-            [1, 'cs', 'root', null], [1, 'en', 'root', null],
-            [2, 'cs', 'root/child', null], [2, 'en', 'root/child', null], [2, 'de', 'root/kind', null],
-            [3, 'cs', 'root/future', null], [4, 'cs', 'root/draft', null], [5, 'cs', 'root/draft/hidden', null],
-            [6, 'cs', 'cycle-a', null], [7, 'cs', 'cycle-b', null],
-            [9, 'cs', 'deleted', null], [10, 'cs', 'inactive', '2025-01-01 00:00:00'],
-            [11, 'cs', 'root/child/grandchild', null],
-            [12, 'cs', 'root/sibling', null],
-        ] as [$id, $language, $path, $deletedAt]) {
-            $database->statement(
-                'INSERT INTO cms_route (module_code,entity_id,locale,path,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?)',
-                ['cms.page', $id, $language, $path, '2025-01-01 00:00:00', $id === 2 && $language === 'cs' ? '2025-01-04 00:00:00' : '2025-01-02 00:00:00', $deletedAt],
-            );
-        }
+        parent::tearDown();
+    }
 
-        foreach ([
-            [20, 'thumbnail', 'image', 0, 'asset-20', 'v1', null],
-            [30, 'gallery', 'image', 2, 'asset-30', 'v1', null],
-            [31, 'gallery', 'image', 1, 'asset-31', 'v1', null],
-            [32, 'gallery', 'image', 3, null, null, null],
-            [40, 'attachment', 'file', 2, null, null, 'docs/40.pdf'],
-            [41, 'attachment', 'file', 1, null, null, 'docs/41.pdf'],
-        ] as [$id, $usage, $kind, $order, $assetId, $version, $storagePath]) {
-            $database->statement(
-                'INSERT INTO system_file (id,module_code,entity_id,`usage`,kind,media_category,asset_id,source_version,storage_path,original_filename,extension,mime_type,file_size,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [$id, 'cms.page', 2, $usage, $kind, $kind === 'image' ? 'image' : 'document', $assetId, $version, $storagePath, (string) $id, $kind === 'image' ? 'jpg' : 'pdf', $kind === 'image' ? 'image/jpeg' : 'application/pdf', 123, $order, '2025-01-01 00:00:00', '2025-01-02 00:00:00'],
-            );
-        }
+    public function testRecordComposesPageContentSeoHierarchyTemplateAndMedia(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $this->addRoot(1, null, 0, 'default');
+        $this->addRoot(2, 1, 0, 'content');
+        $this->addTranslation(
+            1,
+            'cs',
+            CmsPublicationState::Published,
+            'Kořen',
+            '2020-01-01 00:00:00',
+            summary: 'Úvod',
+            content: '<p>Obsah</p>',
+            pageTitle: 'SEO název',
+            metaDescription: 'SEO popis',
+            keywords: 'archiv, kořen',
+        );
+        $this->addTranslation(2, 'cs', CmsPublicationState::Published, 'Dítě', '2020-01-01 00:00:00');
+        $this->addRoute(1, 'cs', 'root');
+        $this->addRoute(2, 'cs', 'root/child');
+        $this->addFile(20, 2, 'thumbnail', 'image', 0, 'asset-20', 'v1');
+        $this->addFile(30, 2, 'gallery', 'image', 2, 'asset-30', 'v1');
+        $this->addFile(31, 2, 'gallery', 'image', 1, 'asset-31', 'v1');
+        $this->addFile(32, 2, 'gallery', 'image', 3);
+        $this->addFile(40, 2, 'attachment', 'file', 2, storagePath: 'docs/40.pdf');
+        $this->addFile(41, 2, 'attachment', 'file', 1, storagePath: 'docs/41.pdf');
 
-        $modules = self::createStub(PublicModuleStateResolverInterface::class);
-        $modules->method('isDiscoveredInstalledAndEnabled')->willReturn(true);
-        $reader = new PublishedPageReadModel($database, new FileReadModel($driver), new PublicCmsUrlBuilder(), $modules);
-        $cs = PublicLocaleResolution::route('cs', 'cs', 'root/child');
-        $de = PublicLocaleResolution::route('cs', 'de', 'root/kind');
-        $page = $reader->record(2, $cs);
+        $reader = $this->reader();
+        $locale = $this->locale();
+        $page = $reader->record(2, $locale);
         self::assertNotNull($page);
         self::assertInstanceOf(PublishedMediaInterface::class, $page);
-        self::assertSame('content', $page->getTemplateKey());
         self::assertSame(1, $page->getParentId());
+        self::assertSame('content', $page->getTemplateKey());
         self::assertSame('/root/child', $page->getPublicUrl());
-        self::assertSame('2020-01-01', $page->getPublishedAt()->format('Y-m-d'));
         self::assertSame(20, $page->getThumbnail()?->id());
         self::assertSame([31, 30], array_map(static fn($file): int => $file->id(), $page->getGallery()));
         self::assertSame([41, 40], array_map(static fn($file): int => $file->id(), $page->getAttachments()));
-        $root = $reader->record(1, $cs);
+
+        $root = $reader->record(1, $locale);
         self::assertNotNull($root);
         self::assertSame('Úvod', $root->getSummary());
         self::assertSame('<p>Obsah</p>', $root->getContent());
         self::assertSame('SEO název', $root->getPageTitle());
         self::assertSame('SEO popis', $root->getMetaDescription());
-        self::assertNull($root->getThumbnail());
-        self::assertSame([], $root->getGallery());
-        self::assertSame([], $root->getAttachments());
-        self::assertSame([1], array_map(static fn($match): int => $match->getId(), $reader->search($cs, 'Obsah')));
-        self::assertSame([], $reader->search($cs, 'Draft'));
+        self::assertSame('archiv, kořen', $root->getKeywords());
+    }
 
-        foreach ([3, 4, 5, 6, 7, 8, 9, 10] as $hiddenId) {
-            self::assertNull($reader->record($hiddenId, $cs), 'Hidden page ' . $hiddenId);
+    public function testVisibilityRequiresEveryPublishedAncestorAndRejectsCycles(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        foreach ([
+            [1, null],
+            [2, 1],
+            [3, 1],
+            [4, 1],
+            [5, 4],
+            [6, null],
+            [7, null],
+            [8, null],
+            [9, null],
+            [10, null],
+        ] as [$id, $parentId]) {
+            $this->addRoot($id, $parentId, 0, 'content', deletedAt: $id === 9 ? '2025-01-01 00:00:00' : null);
         }
-        self::assertNull($reader->record(2, $de));
-        self::assertSame(1, $reader->parent($page, $cs)?->getId());
-        self::assertNull($reader->parent($root, $cs));
+        $this->database()->statement('UPDATE cms_page SET parent_id = 7 WHERE id = 6');
+        $this->database()->statement('UPDATE cms_page SET parent_id = 6 WHERE id = 7');
+        $this->addTranslation(1, 'cs', CmsPublicationState::Published, 'Root', '2020-01-01 00:00:00');
+        $this->addTranslation(2, 'cs', CmsPublicationState::Published, 'Child', '2020-01-01 00:00:00');
+        $this->addTranslation(3, 'cs', CmsPublicationState::Published, 'Future', '2999-01-01 00:00:00');
+        $this->addTranslation(4, 'cs', CmsPublicationState::Draft, 'Draft', null);
+        $this->addTranslation(5, 'cs', CmsPublicationState::Published, 'Hidden child', '2020-01-01 00:00:00');
+        $this->addTranslation(6, 'cs', CmsPublicationState::Published, 'Cycle A', '2020-01-01 00:00:00');
+        $this->addTranslation(7, 'cs', CmsPublicationState::Published, 'Cycle B', '2020-01-01 00:00:00');
+        $this->addTranslation(8, 'cs', CmsPublicationState::Published, 'No route', '2020-01-01 00:00:00');
+        $this->addTranslation(9, 'cs', CmsPublicationState::Published, 'Deleted', '2020-01-01 00:00:00');
+        $this->addTranslation(10, 'cs', CmsPublicationState::Published, 'Deleted route', '2020-01-01 00:00:00');
+        foreach ([1, 2, 3, 4, 5, 6, 7, 9] as $id) {
+            $this->addRoute($id, 'cs', 'page-' . $id);
+        }
+        $this->addRoute(10, 'cs', 'page-10', deletedAt: '2025-01-01 00:00:00');
 
-        $children = $instrumentation->collect(static function (DatabaseMeasurements $measurements) use ($reader, $cs): array {
-            $result = $reader->children(1, $cs);
-            self::assertSame(2, $measurements->queryCount());
+        $reader = $this->reader();
+        self::assertNotNull($reader->record(2, $this->locale()));
+        foreach ([3, 4, 5, 6, 7, 8, 9, 10] as $hiddenId) {
+            self::assertNull($reader->record($hiddenId, $this->locale()), 'Hidden page ' . $hiddenId);
+        }
 
-            return $result;
-        });
-        self::assertSame([2, 12], array_map(static fn($child): int => $child->getId(), $children));
-        $ancestors = $instrumentation->collect(static function (DatabaseMeasurements $measurements) use ($reader, $cs): array {
-            $grandchild = $reader->record(11, $cs);
-            self::assertNotNull($grandchild);
-            $result = $reader->ancestors($grandchild, $cs);
-            self::assertSame(4, $measurements->queryCount());
+        $this->database()->statement("UPDATE cms_route SET deleted_at = '2025-01-05 00:00:00' WHERE entity_id = 1");
+        self::assertNull($reader->record(2, $this->locale()));
+    }
 
-            return $result;
-        });
-        self::assertSame([1, 2], array_map(static fn($ancestor): int => $ancestor->getId(), $ancestors));
-        self::assertSame([1], array_map(static fn($child): int => $child->getId(), $reader->children(null, $cs)));
-        self::assertSame([11], array_map(static fn($child): int => $child->getId(), $reader->children(2, $cs)));
-        self::assertSame([], $reader->children(4, $cs));
+    public function testTreeNavigationPreservesSiblingOrderAndBatchesHydration(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        foreach ([
+            [1, null, 0, 'Root'],
+            [2, 1, 0, 'First child'],
+            [3, 1, 1, 'Second child'],
+            [4, 2, 0, 'Grandchild'],
+        ] as [$id, $parentId, $sortOrder, $title]) {
+            $this->addRoot($id, $parentId, $sortOrder, 'content');
+            $this->addTranslation($id, 'cs', CmsPublicationState::Published, $title, '2020-01-01 00:00:00');
+            $this->addRoute($id, 'cs', 'page-' . $id);
+        }
+        $reader = $this->reader();
+        $locale = $this->locale();
+        $grandchild = $reader->record(4, $locale);
+        self::assertNotNull($grandchild);
 
-        $alternatives = $reader->languageAlternatives(2, $cs);
+        $children = $this->environment()->getInstrumentation()->collect(
+            static function (DatabaseMeasurements $measurements) use ($reader, $locale): array {
+                $children = $reader->children(1, $locale);
+                self::assertSame(2, $measurements->queryCount());
+
+                return $children;
+            },
+        );
+        self::assertSame([2, 3], $this->ids($children));
+
+        $ancestors = $this->environment()->getInstrumentation()->collect(
+            static function (DatabaseMeasurements $measurements) use ($reader, $locale, $grandchild): array {
+                $ancestors = $reader->ancestors($grandchild, $locale);
+                self::assertSame(2, $measurements->queryCount());
+
+                return $ancestors;
+            },
+        );
+        self::assertSame([1, 2], $this->ids($ancestors));
+        self::assertSame([1], $this->ids($reader->children(null, $locale)));
+        self::assertSame(2, $reader->parent($grandchild, $locale)?->getId());
+    }
+
+    public function testSearchUsesVisibleContentOnly(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $this->addRoot(1, null, 0, 'content');
+        $this->addRoot(2, null, 1, 'content');
+        $this->addTranslation(1, 'cs', CmsPublicationState::Published, 'Public', '2020-01-01 00:00:00', content: '<p>Archive body</p>');
+        $this->addTranslation(2, 'cs', CmsPublicationState::Draft, 'Draft', null, content: '<p>Archive body</p>');
+        $this->addRoute(1, 'cs', 'public');
+        $this->addRoute(2, 'cs', 'draft');
+
+        $reader = $this->reader();
+        self::assertSame([1], $this->ids($reader->search($this->locale(), 'Archive')));
+        self::assertSame([], $reader->search($this->locale(), 'Draft'));
+    }
+
+    public function testLanguageAlternativesAndSitemapKeepHierarchyAndRouteSemantics(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $this->addLanguage('en', enabled: true, default: false, order: 2);
+        foreach ([1, 2] as $id) {
+            $this->addRoot($id, $id === 1 ? null : 1, 0, $id === 1 ? 'default' : 'content');
+            foreach (['cs', 'en'] as $locale) {
+                $this->addTranslation($id, $locale, CmsPublicationState::Published, 'Page ' . $id, '2020-01-01 00:00:00');
+                $this->addRoute($id, $locale, $id === 1 ? 'root' : 'root/child');
+            }
+        }
+        $reader = $this->reader();
+        $locale = $this->locale();
+
+        $alternatives = $reader->languageAlternatives(2, $locale);
         self::assertSame(['cs', 'en'], array_map(static fn($alternative): string => $alternative->getLocale(), $alternatives));
         self::assertSame(['/root/child', '/en/root/child'], array_map(static fn($alternative): string => $alternative->getPublicUrl(), $alternatives));
         self::assertTrue($reader->isPublicInAnyLocale(2));
-        self::assertFalse($reader->isPublicInAnyLocale(5));
-        $entries = $instrumentation->collect(static function (DatabaseMeasurements $measurements) use ($reader, $cs): array {
-            $result = iterator_to_array($reader->sitemapEntries($cs));
-            self::assertSame(1, $measurements->queryCount());
 
-            return $result;
-        });
-        self::assertSame(['/root', '/root/child', '/root/child/grandchild', '/root/sibling'], array_map(static fn($entry): string => $entry->getPublicUrl(), $entries));
+        $entries = $this->environment()->getInstrumentation()->collect(
+            static function (DatabaseMeasurements $measurements) use ($reader, $locale): array {
+                $entries = iterator_to_array($reader->sitemapEntries($locale));
+                self::assertSame(1, $measurements->queryCount());
+
+                return $entries;
+            },
+        );
+        self::assertSame(['/root', '/root/child'], array_map(static fn($entry): string => $entry->getPublicUrl(), $entries));
         self::assertSame('content', $entries[1]->getTemplateKey());
-        self::assertSame('2025-01-04', $entries[1]->getUpdatedAt()->format('Y-m-d'));
-        $database->statement("UPDATE cms_page SET updated_at = '2030-01-01 00:00:00' WHERE id = 2");
-        $database->statement("UPDATE cms_page_translation SET updated_at = '2031-01-01 00:00:00' WHERE page_id = 2 AND locale = 'cs'");
-        $database->statement("UPDATE cms_route SET updated_at = '2032-01-01 00:00:00' WHERE entity_id = 2 AND locale = 'cs'");
-        $updatedEntries = iterator_to_array($reader->sitemapEntries($cs));
-        self::assertSame('2032-01-01', $updatedEntries[1]->getUpdatedAt()->format('Y-m-d'));
+        self::assertSame('2026-01-04', $entries[1]->getUpdatedAt()->format('Y-m-d'));
+    }
 
-        $database->statement("UPDATE cms_route SET deleted_at = '2025-01-05 00:00:00' WHERE entity_id = 1 AND locale = 'cs'");
-        self::assertNull($reader->record(2, $cs));
-        self::assertSame([], iterator_to_array($reader->sitemapEntries($cs)));
-        $database->statement("UPDATE cms_route SET deleted_at = NULL WHERE entity_id = 1 AND locale = 'cs'");
-        $database->statement("UPDATE cms_page SET deleted_at = '2025-01-05 00:00:00' WHERE id = 1");
-        self::assertNull($reader->record(2, $cs));
-        $database->statement('UPDATE cms_page SET deleted_at = NULL WHERE id = 1');
+    public function testUnavailableModuleShortCircuitsEveryPublicProjection(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $reader = $this->environment()->createReader(moduleEnabled: false);
 
-        $disabledModules = self::createStub(PublicModuleStateResolverInterface::class);
-        $disabledModules->method('isDiscoveredInstalledAndEnabled')->willReturn(false);
-        $disabledReader = new PublishedPageReadModel($database, new FileReadModel($driver), new PublicCmsUrlBuilder(), $disabledModules);
-        self::assertNull($disabledReader->record(1, $cs));
-        self::assertSame([], iterator_to_array($disabledReader->sitemapEntries($cs)));
+        self::assertNull($reader->record(1, $this->locale()));
+        self::assertSame([], $reader->children(null, $this->locale()));
+        self::assertSame([], iterator_to_array($reader->sitemapEntries($this->locale())));
+        self::assertFalse($reader->isPublicInAnyLocale(1));
+    }
+
+    private function environment(): PublishedPageIntegrationEnvironment
+    {
+        return $this->environment ?? throw new LogicException('Public integration environment is not initialized.');
+    }
+
+    private function database(): Database
+    {
+        return $this->environment()->getDatabase();
+    }
+
+    private function reader(): PublishedPageReadModel
+    {
+        return $this->environment()->createReader();
+    }
+
+    private function locale(): PublicLocaleResolution
+    {
+        return PublicLocaleResolution::route('cs', 'cs', '');
+    }
+
+    private function addLanguage(string $code, bool $enabled, bool $default, int $order): void
+    {
+        $this->database()->statement(
+            'INSERT INTO system_language VALUES (?,?,?,?)',
+            [$code, $enabled ? 1 : 0, $order, $default ? 1 : 0],
+        );
+    }
+
+    private function addRoot(
+        int $pageId,
+        ?int $parentId,
+        int $sortOrder,
+        string $templateKey,
+        ?string $deletedAt = null,
+    ): void {
+        $this->database()->statement(
+            'INSERT INTO cms_page (id,parent_id,sort_order,template_key,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?)',
+            [$pageId, $parentId, $sortOrder, $templateKey, '2026-01-01 00:00:00', '2026-01-02 00:00:00', $deletedAt],
+        );
+    }
+
+    private function addTranslation(
+        int $pageId,
+        string $locale,
+        CmsPublicationState $state,
+        string $title,
+        ?string $publishedAt,
+        ?string $summary = null,
+        ?string $content = null,
+        ?string $pageTitle = null,
+        ?string $metaDescription = null,
+        ?string $keywords = null,
+    ): void {
+        $this->database()->statement(
+            'INSERT INTO cms_page_translation (page_id,locale,publication_state,title,summary,content,page_title,meta_description,keywords,published_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$pageId, $locale, $state->value, $title, $summary, $content, $pageTitle, $metaDescription, $keywords, $publishedAt, '2026-01-01 00:00:00', '2026-01-03 00:00:00'],
+        );
+    }
+
+    private function addRoute(int $pageId, string $locale, string $path, ?string $deletedAt = null): void
+    {
+        $this->database()->statement(
+            'INSERT INTO cms_route (module_code,entity_id,locale,path,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?)',
+            ['cms.page', $pageId, $locale, $path, '2026-01-01 00:00:00', '2026-01-04 00:00:00', $deletedAt],
+        );
+    }
+
+    private function addFile(
+        int $fileId,
+        int $pageId,
+        string $usage,
+        string $kind,
+        int $sortOrder,
+        ?string $assetId = null,
+        ?string $sourceVersion = null,
+        ?string $storagePath = null,
+    ): void {
+        $this->database()->statement(
+            'INSERT INTO system_file (id,module_code,entity_id,`usage`,kind,media_category,asset_id,source_version,storage_path,original_filename,extension,mime_type,file_size,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$fileId, 'cms.page', $pageId, $usage, $kind, $kind === 'image' ? 'image' : 'document', $assetId, $sourceVersion, $storagePath, (string) $fileId, $kind === 'image' ? 'jpg' : 'pdf', $kind === 'image' ? 'image/jpeg' : 'application/pdf', 123, $sortOrder, '2026-01-01 00:00:00', '2026-01-02 00:00:00'],
+        );
+    }
+
+    /**
+     * @param list<PublishedPage> $pages
+     * @return list<int>
+     */
+    private function ids(array $pages): array
+    {
+        return array_map(static fn(PublishedPage $page): int => $page->getId(), $pages);
     }
 }

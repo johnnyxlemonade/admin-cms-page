@@ -128,6 +128,7 @@ return [
         'url_required' => 'Před publikováním musí mít stránka canonical URL',
         'page_title_max_length' => 'Titulek prohlížeče může mít nejvýše 180 znaků',
         'meta_description_max_length' => 'Meta description může mít nejvýše 255 znaků',
+        'keywords_max_length' => 'Klíčová slova mohou mít nejvýše 180 znaků',
         'sort_order_invalid' => 'Pořadí musí být nezáporné celé číslo',
         'template_invalid' => 'Vyberte platnou šablonu stránky',
         'publication_invalid' => 'Stav publikace není platný',

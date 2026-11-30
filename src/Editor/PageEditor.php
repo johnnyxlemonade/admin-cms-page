@@ -74,6 +74,7 @@ final readonly class PageEditor implements
                 new EditorFieldDefinition(name: 'content', type: 'text', readOnly: false, permission: null),
                 new EditorFieldDefinition(name: 'page_title', type: 'text', readOnly: false, permission: null),
                 new EditorFieldDefinition(name: 'meta_description', type: 'text', readOnly: false, permission: null),
+                new EditorFieldDefinition(name: 'keywords', type: 'text', readOnly: false, permission: null),
                 new EditorFieldDefinition(name: 'parent_id', type: 'text', readOnly: false, permission: null),
                 new EditorFieldDefinition(name: 'template_key', type: 'text', readOnly: false, permission: null),
                 new EditorFieldDefinition(name: 'publication_state', type: 'text', readOnly: false, permission: 'cms.page.publish_own'),

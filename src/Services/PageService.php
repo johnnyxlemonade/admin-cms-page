@@ -100,6 +100,7 @@ final readonly class PageService
         $content = $input->getContent();
         $pageTitle = $input->getPageTitle();
         $metaDescription = $input->getMetaDescription();
+        $keywords = $input->getKeywords();
         $parentId = $this->nullablePositiveInt($data['parent_id'] ?? null);
         $templateKey = CmsContentValidation::texts($data, ['template_key'])['template_key'] ?? '';
         $requestedState = $input->hasPublication() ? CmsPublicationState::from((int) $input->getPublicationState()) : null;
@@ -119,6 +120,7 @@ final readonly class PageService
                 $content,
                 $pageTitle,
                 $metaDescription,
+                $keywords,
                 $requestedState,
                 $publishedAtInput,
             ): void {
@@ -182,6 +184,7 @@ final readonly class PageService
                     content: $content,
                     pageTitle: $pageTitle,
                     metaDescription: $metaDescription,
+                    keywords: $keywords,
                     publicationState: $publication->getState(),
                     publishedAt: $publication->getPublishedAt(),
                 )) {
@@ -207,6 +210,7 @@ final readonly class PageService
                     content: $content,
                     pageTitle: $pageTitle,
                     metaDescription: $metaDescription,
+                    keywords: $keywords,
                     now: $now,
                     translationId: isset($existingTranslation['id']) ? (int) $existingTranslation['id'] : null,
                 );
@@ -762,6 +766,7 @@ final readonly class PageService
         ?string $content,
         ?string $pageTitle,
         ?string $metaDescription,
+        ?string $keywords,
         CmsPublicationState $publicationState,
         ?string $publishedAt,
     ): bool {
@@ -778,6 +783,7 @@ final readonly class PageService
             || $this->nullableText($existingTranslation['content'] ?? null) !== $content
             || $this->nullableText($existingTranslation['page_title'] ?? null) !== $pageTitle
             || $this->nullableText($existingTranslation['meta_description'] ?? null) !== $metaDescription
+            || $this->nullableText($existingTranslation['keywords'] ?? null) !== $keywords
             || (int) $existingTranslation['publication_state'] !== $publicationState->value
             || $this->nullableText($existingTranslation['published_at'] ?? null) !== $publishedAt
         ) {

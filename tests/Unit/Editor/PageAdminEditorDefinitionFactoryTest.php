@@ -68,6 +68,7 @@ final class PageAdminEditorDefinitionFactoryTest extends TestCase
                     'content' => '<p>Content</p>',
                     'page_title' => 'Contact us',
                     'meta_description' => null,
+                    'keywords' => 'contact, office',
                     'canonical_path' => 'office/contact',
                 ]],
             ],
@@ -103,10 +104,13 @@ final class PageAdminEditorDefinitionFactoryTest extends TestCase
         self::assertInstanceOf(FieldGroupBlock::class, $seoFields);
         $pageTitleField = $seoFields->columns()[0]->field();
         $descriptionField = $seoFields->columns()[1]->field();
+        $keywordsField = $seoFields->columns()[2]->field();
         self::assertInstanceOf(AdminEditorFieldDefinition::class, $pageTitleField);
         self::assertInstanceOf(AdminEditorFieldDefinition::class, $descriptionField);
+        self::assertInstanceOf(AdminEditorFieldDefinition::class, $keywordsField);
         self::assertSame('admin.seo.page_title_help', $pageTitleField->helpTranslationKey());
         self::assertSame('admin.seo.meta_description_help', $descriptionField->helpTranslationKey());
+        self::assertSame('admin.seo.keywords_help', $keywordsField->helpTranslationKey());
 
         $settingsSection = $editor->tabs()[2]->blocks()[0];
         self::assertInstanceOf(SectionBlock::class, $settingsSection);
@@ -120,7 +124,7 @@ final class PageAdminEditorDefinitionFactoryTest extends TestCase
                 return $field->name();
             }, $settingsFields->columns()),
         );
-        $urlField = $seoFields->columns()[2]->field();
+        $urlField = $seoFields->columns()[3]->field();
         self::assertInstanceOf(UrlSegmentField::class, $urlField);
         self::assertSame('/office/', $urlField->pathPrefix());
         self::assertSame('change-url', $urlField->actionKey());
@@ -142,7 +146,7 @@ final class PageAdminEditorDefinitionFactoryTest extends TestCase
         self::assertInstanceOf(SectionBlock::class, $draftSeo);
         $draftFields = $draftSeo->blocks()[0];
         self::assertInstanceOf(FieldGroupBlock::class, $draftFields);
-        $draftUrlField = $draftFields->columns()[2]->field();
+        $draftUrlField = $draftFields->columns()[3]->field();
         self::assertInstanceOf(UrlSegmentField::class, $draftUrlField);
         self::assertTrue($draftUrlField->autoGenerates());
     }
@@ -243,7 +247,7 @@ final class PageAdminEditorDefinitionFactoryTest extends TestCase
         };
         self::assertSame(['locale', 'title', 'summary', 'content'], $fieldNames($editor->tabs()[0]->blocks()));
         self::assertSame(['parent_id', 'template_key'], $fieldNames($editor->tabs()[2]->blocks()));
-        self::assertSame(['page_title', 'meta_description', 'url_segment'], $fieldNames($editor->tabs()[1]->blocks()));
+        self::assertSame(['page_title', 'meta_description', 'keywords', 'url_segment'], $fieldNames($editor->tabs()[1]->blocks()));
         $contentSection = $editor->tabs()[0]->blocks()[0];
         self::assertInstanceOf(SectionBlock::class, $contentSection);
         $contentFields = $contentSection->blocks()[0];

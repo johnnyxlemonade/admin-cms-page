@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Lemonade\Cms\Page\Migrations;
 
+use Lemonade\Cms\Content\CmsContentSchema;
 use Lemonade\Framework\Database\Migration\MigrationInterface;
 use Lemonade\Framework\Database\Schema\Blueprint\TableBlueprint;
 use Lemonade\Framework\Database\Schema\Schema;
@@ -61,24 +62,7 @@ final readonly class CreateCmsPages implements MigrationInterface
         }, ifNotExists: true);
 
         $schema->create('cms_page_translation', static function (TableBlueprint $table): void {
-            $table->id()->comment('Identifikator lokalizovane mutace stranky');
-            $table->unsignedBigInteger('page_id')->comment('Stabilni vlastnik lokalizovaneho obsahu');
-            $table->string('locale', 10)->comment('Canonical kod content locale');
-            $table->string('title', 180)->nullable()->comment('Lokalizovany nadpis stranky');
-            $table->longText('summary')->nullable()->comment('Lokalizovany uvodni text stranky');
-            $table->longText('content')->nullable()->comment('Lokalizovany obsah stranky');
-            $table->string('page_title', 180)->nullable()->comment('Lokalizovany SEO titul');
-            $table->string('meta_description', 255)->nullable()->comment('Lokalizovany SEO popis');
-            $table->tinyInteger('publication_state')->unsigned()->default(0)->comment('New, draft nebo published lifecycle lokalizace');
-            $table->datetime('published_at')->nullable()->comment('Okamzik verejne viditelnosti lokalizace');
-            $table->timestamps();
-            $table->unique(['page_id', 'locale'], 'uq_cms_page_translation_locale');
-            $table->index(['locale', 'title'], 'idx_cms_page_translation_title');
-            $table->index(['publication_state', 'published_at'], 'idx_cms_page_translation_visibility');
-            $table->foreign('page_id', 'fk_cms_page_translation_page')->references('id')->on('cms_page')->cascadeOnDelete()->restrictOnUpdate();
-            $table->foreign('locale', 'fk_cms_page_translation_locale')->references('code')->on('system_language')->restrictOnDelete()->restrictOnUpdate();
-            $table->engine('InnoDB');
-            $table->charset('utf8mb4');
+            CmsContentSchema::translation($table, 'cms_page', 'page_id');
         }, ifNotExists: true);
     }
 }

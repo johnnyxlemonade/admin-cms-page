@@ -68,6 +68,7 @@ final class PageModel extends Model
             'content' => null,
             'page_title' => null,
             'meta_description' => null,
+            'keywords' => null,
             'publication_state' => CmsPublicationState::New->value,
             'published_at' => null,
             'created_at' => $now,
@@ -195,7 +196,7 @@ final class PageModel extends Model
         return $this->translations()
             ->select([
                 'id', 'page_id', 'locale', 'title', 'summary', 'content', 'page_title',
-                'meta_description', 'publication_state', 'published_at',
+                'meta_description', 'keywords', 'publication_state', 'published_at',
             ])
             ->where('page_id', $pageId)
             ->where('locale', $locale)
@@ -212,7 +213,7 @@ final class PageModel extends Model
         return $this->translations()
             ->select([
                 'id', 'page_id', 'locale', 'title', 'summary', 'content', 'page_title',
-                'meta_description', 'publication_state', 'published_at',
+                'meta_description', 'keywords', 'publication_state', 'published_at',
             ])
             ->where('page_id', $pageId)
             ->where('locale', $locale)
@@ -231,6 +232,7 @@ final class PageModel extends Model
         ?string $content,
         ?string $pageTitle,
         ?string $metaDescription,
+        ?string $keywords,
         string $now,
         ?int $translationId,
     ): void {
@@ -245,6 +247,7 @@ final class PageModel extends Model
                     'content' => $content,
                     'page_title' => $pageTitle,
                     'meta_description' => $metaDescription,
+                    'keywords' => $keywords,
                     'updated_at' => $now,
                 ])
                 ->update();
@@ -260,6 +263,7 @@ final class PageModel extends Model
             'content' => $content,
             'page_title' => $pageTitle,
             'meta_description' => $metaDescription,
+            'keywords' => $keywords,
             'publication_state' => CmsPublicationState::Draft->value,
             'published_at' => null,
             'created_at' => $now,
@@ -535,7 +539,7 @@ final class PageModel extends Model
             ->from('cms_page_translation translation')
             ->select([
                 'translation.locale', 'translation.title', 'translation.summary', 'translation.content',
-                'translation.page_title', 'translation.meta_description',
+                'translation.page_title', 'translation.meta_description', 'translation.keywords',
                 'translation.publication_state', 'translation.published_at',
             ])
             ->selectRaw('route.path AS canonical_path')
