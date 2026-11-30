@@ -17,11 +17,14 @@ namespace Lemonade\Cms\Page\Public\Internal;
 use DateTimeImmutable;
 use Lemonade\Cms\CmsPublicationState;
 use Lemonade\Cms\Page\ModuleManifest;
+use Lemonade\Cms\Page\Public\PublishedPageLink;
 use Lemonade\Cms\Page\Public\PublishedPageSitemapEntry;
+use Lemonade\Cms\Page\Public\PublishedPageSummary;
 use Lemonade\Cms\Routing\Cms\PublicCmsUrlBuilder;
 use Lemonade\Cms\Routing\Locale\PublicLocaleResolution;
 use Lemonade\Cms\Routing\Module\PublicModuleStateResolverInterface;
 use Lemonade\Framework\Database\Database;
+use Lemonade\Framework\Database\QueryBuilder;
 
 /**
  * Selects published pages by their own localized publication and structural integrity
@@ -30,6 +33,16 @@ use Lemonade\Framework\Database\Database;
  */
 final readonly class PublishedPageSelector
 {
+    private const string ROOTED_PAGE_CONDITION = 'page.id IN (
+        WITH RECURSIVE rooted AS (
+            SELECT id FROM cms_page WHERE parent_id IS NULL AND deleted_at IS NULL
+            UNION ALL
+            SELECT child.id FROM cms_page child JOIN rooted ON child.parent_id = rooted.id
+            WHERE child.deleted_at IS NULL
+        )
+        SELECT id FROM rooted
+    )';
+
     public function __construct(
         private Database $database,
         private PublicCmsUrlBuilder $urls,
@@ -43,6 +56,19 @@ final readonly class PublishedPageSelector
         return $language !== null && $this->modules->isDiscoveredInstalledAndEnabled(ModuleManifest::CODE)
             ? $language
             : null;
+    }
+
+    /**
+     * Reads one published translation and checks its structural path to an active root
+     */
+    public function record(int $pageId, string $locale, string $now): ?PublishedPageRow
+    {
+        $row = $this->pageQuery($locale, $now)
+            ->where('page.id', $pageId)
+            ->whereRaw(self::ROOTED_PAGE_CONDITION)
+            ->first();
+
+        return $row === null ? null : PublishedPageRow::fromRow($row);
     }
 
     public function tree(string $locale, string $now): PublishedPageTree
@@ -61,38 +87,58 @@ final readonly class PublishedPageSelector
     /**
      * @return list<PublishedPageRow>
      */
-    public function search(PublishedPageTree $tree, string $locale, string $term, int $limit): array
+    public function search(PublicLocaleResolution $locale, string $term, int $limit): array
     {
-        $pageIds = array_map(
-            static fn(PublishedPageRow $row): int => $row->getId(),
-            $tree->rows(),
-        );
-        if ($pageIds === []) {
+        $language = $this->searchLocale($locale, $term, $limit);
+        if ($language === null) {
             return [];
         }
 
-        $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term) . '%';
-        $matches = $this->database->table('cms_page_translation')
-            ->select(['page_id'])
-            ->where('locale', $locale)
-            ->whereIn('page_id', $pageIds)
-            ->whereRaw(
-                "(title LIKE ? ESCAPE '!' OR summary LIKE ? ESCAPE '!' OR content LIKE ? ESCAPE '!')",
-                [$pattern, $pattern, $pattern],
-            )
-            ->orderBy('page_id', 'ASC')
-            ->limit($limit)
-            ->getArray();
+        $query = $this->pageQuery($language, date('Y-m-d H:i:s'));
+        return array_map(PublishedPageRow::fromRow(...), $this->matchingPages($query, $term, $limit)->getArray());
+    }
 
-        $rows = [];
-        foreach ($matches as $match) {
-            $row = $tree->get((int) $match['page_id']);
-            if ($row !== null) {
-                $rows[] = $row;
-            }
+    /**
+     * @return list<PublishedPageSummary>
+     */
+    public function searchSummaries(PublicLocaleResolution $locale, string $term, int $limit): array
+    {
+        $language = $this->searchLocale($locale, $term, $limit);
+        if ($language === null) {
+            return [];
         }
 
-        return $rows;
+        $query = $this->publishedQuery(date('Y-m-d H:i:s'), $language)
+            ->select(['page.id', 'translation.title', 'route.path'])
+            ->selectRaw("COALESCE(translation.summary, translation.content, '') AS description");
+
+        return array_map(fn(array $row): PublishedPageSummary => new PublishedPageSummary(
+            (int) $row['id'],
+            (string) $row['title'],
+            $this->urls->build($locale, $language, (string) $row['path']),
+            (string) $row['description'],
+        ), $this->matchingPages($query, $term, $limit)->getArray());
+    }
+
+    private function searchLocale(PublicLocaleResolution $locale, string $term, int $limit): ?string
+    {
+        if ($limit < 1) {
+            throw new \InvalidArgumentException('Page search limit must be positive.');
+        }
+
+        return trim($term) === '' ? null : $this->visibleLocale($locale);
+    }
+
+    private function matchingPages(QueryBuilder $query, string $term, int $limit): QueryBuilder
+    {
+        $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($term)) . '%';
+        return $query->whereRaw(self::ROOTED_PAGE_CONDITION)
+            ->whereRaw(
+                "(translation.title LIKE ? ESCAPE '!' OR translation.summary LIKE ? ESCAPE '!' OR translation.content LIKE ? ESCAPE '!')",
+                [$pattern, $pattern, $pattern],
+            )
+            ->orderBy('page.id', 'ASC')
+            ->limit($limit);
     }
 
     /**
@@ -105,6 +151,45 @@ final readonly class PublishedPageSelector
                 $this->urls->build($locale, $language, (string) $row['canonical_path']),
                 (string) $row['template_key'],
                 new DateTimeImmutable((string) $row['last_modified_at']),
+            );
+        }
+    }
+
+    /**
+     * @param list<int|string>|null $targets Page IDs or template keys, null selects all links
+     * @return iterable<PublishedPageLink>
+     */
+    public function links(PublicLocaleResolution $resolution, ?array $targets = null): iterable
+    {
+        if ($targets === [] || !$this->modules->isDiscoveredInstalledAndEnabled(ModuleManifest::CODE)) {
+            return;
+        }
+
+        $query = $this->publishedQuery(date('Y-m-d H:i:s'))
+            ->select(['page.id', 'page.template_key', 'translation.locale', 'route.path'])
+            ->whereRaw(self::ROOTED_PAGE_CONDITION);
+        if ($targets !== null) {
+            $ids = array_values(array_unique(array_filter($targets, is_int(...))));
+            $templates = array_values(array_unique(array_filter($targets, is_string(...))));
+            $matchingPages = $this->database->table('cms_page')->select(['id'])
+                ->whereIn('id', $ids)
+                ->orWhereIn('template_key', $templates);
+            $query = $query->whereInSubquery('page.id', $matchingPages);
+        }
+
+        $rows = $query
+            ->orderBy('language.sort_order', 'ASC')
+            ->orderBy('language.code', 'ASC')
+            ->orderBy('page.id', 'ASC')
+            ->getArray();
+
+        foreach ($rows as $row) {
+            $locale = (string) $row['locale'];
+            yield new PublishedPageLink(
+                (int) $row['id'],
+                $locale,
+                (string) $row['template_key'],
+                $this->urls->build($resolution, $locale, (string) $row['path']),
             );
         }
     }
@@ -150,6 +235,21 @@ final readonly class PublishedPageSelector
             return [];
         }
 
+        $rows = $this->pageQuery($locale, $now, $sitemap)
+            ->selectRaw('GREATEST(page.updated_at, translation.updated_at, route.updated_at) AS last_modified_at')
+            ->orderBy('page.id', 'ASC')
+            ->getArray();
+
+        $byId = [];
+        foreach ($this->withValidHierarchy($rows) as $row) {
+            $byId[(int) $row['id']] = $row;
+        }
+
+        return $byId;
+    }
+
+    private function pageQuery(string $locale, string $now, bool $sitemap = false): QueryBuilder
+    {
         $columns = ['page.id', 'page.parent_id', 'page.template_key'];
         if (!$sitemap) {
             $columns = [
@@ -160,9 +260,14 @@ final readonly class PublishedPageSelector
             ];
         }
 
-        $rows = $this->database->table('cms_page page')
+        return $this->publishedQuery($now, $locale)
             ->select($columns)
-            ->selectRaw('route.path AS canonical_path, GREATEST(page.updated_at, translation.updated_at, route.updated_at) AS last_modified_at')
+            ->selectRaw('route.path AS canonical_path');
+    }
+
+    private function publishedQuery(string $now, ?string $locale = null): QueryBuilder
+    {
+        $query = $this->database->table('cms_page page')
             ->joinOn('cms_page_translation translation', 'translation.page_id', '=', 'page.id')
             ->joinOn('system_language language', 'language.code', '=', 'translation.locale')
             ->joinRaw(
@@ -170,21 +275,25 @@ final readonly class PublishedPageSelector
                 'route.module_code = ? AND route.entity_id = page.id AND route.locale = translation.locale AND route.deleted_at IS NULL AND route.path <> ?',
                 [ModuleManifest::CODE, ''],
             )
-            ->where('page.deleted_at', null)
-            ->where('translation.locale', $locale)
+            ->where('page.deleted_at', null);
+        if ($locale !== null) {
+            $query = $query->where('translation.locale', $locale);
+        }
+
+        return $query
             ->where('language.enabled', 1)
             ->where('translation.publication_state', CmsPublicationState::Published->value)
             ->where('translation.published_at !=', null)
             ->where('translation.published_at <=', $now)
-            ->whereRaw("TRIM(translation.title) <> ''")
-            ->orderBy('page.id', 'ASC')
-            ->getArray();
+            ->whereRaw("TRIM(translation.title) <> ''");
+    }
 
-        $byId = [];
-        foreach ($rows as $row) {
-            $byId[(int) $row['id']] = $row;
-        }
-
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    private function withValidHierarchy(array $rows): array
+    {
         // A non-public ancestor still participates in structural checks.
         $parents = array_column($rows, 'parent_id', 'id');
         foreach ($parents as $parentId) {
@@ -217,6 +326,6 @@ final readonly class PublishedPageSelector
             return $result;
         };
 
-        return array_filter($byId, $hasValidHierarchy, ARRAY_FILTER_USE_KEY);
+        return array_values(array_filter($rows, static fn(array $row): bool => $hasValidHierarchy((int) $row['id'])));
     }
 }

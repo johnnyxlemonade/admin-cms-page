@@ -18,6 +18,7 @@ use DateTimeImmutable;
 use Lemonade\Admin\File\FileMetadata;
 use Lemonade\Admin\File\PublishedMedia;
 use Lemonade\Admin\File\PublishedMediaInterface;
+use Lemonade\Cms\Content\PublishedContentInterface;
 use Lemonade\Cms\Content\PublishedIdentity;
 use Lemonade\Cms\Content\PublishedPublication;
 use Lemonade\Cms\Content\PublishedSeo;
@@ -28,7 +29,7 @@ use Lemonade\Cms\Page\Public\Internal\PublishedPageRendering;
 /**
  * Represents a publicly visible page while preserving its tree and rendering semantics
  */
-final readonly class PublishedPage implements PublishedMediaInterface
+final readonly class PublishedPage implements PublishedContentInterface, PublishedMediaInterface
 {
     public function __construct(
         private PublishedIdentity $identity,

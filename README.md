@@ -5,21 +5,29 @@
 [![PHPStan](https://img.shields.io/github/actions/workflow/status/johnnyxlemonade/admin-cms-page/phpstan.yml?branch=main&label=PHPStan&logo=php&logoColor=white&labelColor=5b4baf)](https://github.com/johnnyxlemonade/admin-cms-page/actions/workflows/phpstan.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 
-`johnnyxlemonade/admin-cms-page` is the `cms.page` module for
-hierarchical, localized website pages. It contributes the Pages DataGrid and
-full-page editor whenever its Composer package is present.
+Manage hierarchical, localized pages in Lemonade Admin. Pages share a tree and
+template key across locales. Each translation has its own content, SEO and
+publication state.
 
-The page root owns stable identity, global hierarchy, sibling order, and a host
-template key. Translations own content, SEO fields, and draft/publish state.
-Canonical localized paths are reserved only through the shared `cms_route`
-contract; this package has no slug column or public route resolver of its own.
+## Requirements
 
-## Host contract
+- PHP 8.3 or newer, tested on PHP 8.3–8.6.
+- Lemonade Framework, Admin Platform and CMS Core (`dev-main`).
 
-The package registers `PageTemplateProviderInterface` and always offers the
-`default` template (General page). New drafts use this template. A host can
-add templates by tagging `PageTemplateDefinition` services in its service
-provider; it does not need to bind the interface or register `default` again:
+## Installation
+
+```bash
+composer require johnnyxlemonade/admin-cms-page:dev-main
+```
+
+Composer discovers the module automatically. Run the host's migrations,
+permission sync and Admin asset publication, then grant the module permissions
+to the appropriate roles. Open `<admin-base>/cms/pages` to manage pages.
+
+## Page templates
+
+The package supplies the `default` template. To add a template, tag a
+`PageTemplateDefinition` service in a host provider.
 
 ```php
 use Lemonade\Cms\Page\Template\PageTemplateDefinition;
@@ -45,24 +53,17 @@ final readonly class PageTemplatesServiceProvider implements ServiceProviderInte
 }
 ```
 
-Add this provider to the host's configured providers. An existing host provider
-should remove its `PageTemplateProviderInterface` binding and register each
-custom definition as a tagged service; its public renderer can stay in place.
-The host supplies the `page_template.landing` translation and owns public
-rendering for the template keys it uses. Duplicate template codes
-are rejected. Stored keys are never rewritten when a host removes a template:
-the Admin editor and grid show the unavailable key, and the existing save
-validation continues to apply. Template definitions expose `getKey()` and
-`getLabelKey()`. The package does not render public pages or own the homepage.
+Register the provider and supply the label translation and public renderer.
+For an existing custom registry, replace the host binding of
+`PageTemplateProviderInterface` with tagged definitions. Duplicate keys are
+rejected, and removed templates keep their stored keys.
 
-## Public page reading
+## Public pages
 
-`PublishedPageReadModel` is registered by the package. It returns only pages in
-an enabled locale with a published translation, an active canonical route, and
-a valid hierarchy. A draft or scheduled ancestor contributes its canonical path
-to the child URL. Each page follows its own publication schedule. Soft-deleted pages, future publication
-times and invalid hierarchies are excluded. Template codes remain available to
-the host even when its public renderer does not support them.
+Inject [PublishedPageReadModel](src/Public/PublishedPageReadModel.php). Public
+reads require an enabled locale, a published translation, a canonical route
+and a parent chain that reaches a non-deleted root. Each page follows its own
+publication schedule.
 
 ```php
 use Lemonade\Cms\Page\Public\PublishedPageReadModel;
@@ -93,19 +94,14 @@ function pageData(
 }
 ```
 
-`children(null, $locale)` returns root pages. `PublishedPage` also exposes the
-system `summary` and `content`, SEO fields, template code, publication and
-update times, and its localized canonical path through typed getters. The host
-can turn this path into an absolute URL and render its own HTML and media URLs.
-Files use the shared `FileMetadata` contract; downloads still require the
-host's public attachment access check.
-`search()` matches a published page's title, summary or content in the database,
-then applies the same locale, canonical route and publication
-rules as `record()`. It returns at most the requested number of typed pages with
-media loaded in one batch.
+Use `children(null, $locale)` for root pages, `searchSummaries()` for search
+results without media, and `links()` for canonical links across locales by page
+ID or template key. Use `isPublicInAnyLocale()` when checking a file's page owner.
 
-The host selects locales and templates in its framework sitemap provider. The
-framework resolves the base URL and writes the XML:
+## Sitemap
+
+Register the provider under `config.sitemap.providers` in the host's
+`Discovery.yaml`. Select the templates the host can render.
 
 ```php
 use Lemonade\Admin\Localization\LanguageRegistry;
@@ -149,39 +145,13 @@ final readonly class PublicPageSitemapProvider implements SitemapProviderInterfa
 }
 ```
 
-Register this provider under `config.sitemap.providers` in the host's
-`Discovery.yaml`.
-`getUpdatedAt()` is the latest change to the page, its translation or canonical
-route. The candidate query uses one narrow projection for the locale and checks
-structural integrity without loading page bodies or media.
-
-`isPublicInAnyLocale($pageId)` supports public attachment owner checks; hosts
-may also require a template their renderer supports. Sitemap candidates and
-language alternatives never expose an unpublished ancestor.
-
-## Requirements
-
-- PHP 8.3 or newer, tested on PHP 8.3, 8.4, 8.5 and 8.6.
-- `johnnyxlemonade/framework:dev-main`.
-- `johnnyxlemonade/admin-platform:dev-main`.
-- `johnnyxlemonade/cms-core:dev-main`.
-
-## Installation
+## Development
 
 ```bash
-composer require johnnyxlemonade/admin-cms-page:dev-main
-```
-
-Composer metadata discovers and activates the module. Run the host application's
-controlled migration and permission-sync deployment flow before serving requests.
-
-## Development and QA
-
-From the package root, run:
-
-```bash
-composer cs:check
-composer stan
-composer test
+composer install
 composer qa
 ```
+
+## License
+
+[Apache License 2.0](LICENSE)

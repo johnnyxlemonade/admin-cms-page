@@ -21,6 +21,7 @@ use Lemonade\Cms\Page\Public\PublishedPageReadModel;
 use Lemonade\Cms\Page\Tests\Integration\Support\PublishedPageIntegrationEnvironment;
 use Lemonade\Cms\Routing\Locale\PublicLocaleResolution;
 use Lemonade\Framework\Database\Database;
+use Lemonade\Framework\Database\Instrumentation\DatabaseObserverInterface;
 use Lemonade\Framework\Database\Instrumentation\Internal\DatabaseMeasurements;
 use LogicException;
 use PHPUnit\Framework\TestCase;
@@ -68,6 +69,8 @@ final class PublishedPageReadModelTest extends TestCase
         $this->addTranslation(2, 'cs', CmsPublicationState::Published, 'Dítě', '2020-01-01 00:00:00');
         $this->addRoute(1, 'cs', 'root');
         $this->addRoute(2, 'cs', 'root/child');
+        $this->addFile(19, 1, 'gallery', 'image', 0, 'asset-19', 'v1');
+        $this->addFile(39, 1, 'attachment', 'file', 0, storagePath: 'docs/39.pdf');
         $this->addFile(20, 2, 'thumbnail', 'image', 0, 'asset-20', 'v1');
         $this->addFile(30, 2, 'gallery', 'image', 2, 'asset-30', 'v1');
         $this->addFile(31, 2, 'gallery', 'image', 1, 'asset-31', 'v1');
@@ -146,6 +149,78 @@ final class PublishedPageReadModelTest extends TestCase
         self::assertNotNull($reader->record(2, $this->locale()));
     }
 
+    public function testRecordRequiresOwnTranslationInAnEnabledLanguage(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $this->addLanguage('en', enabled: false, default: false, order: 2);
+        $this->addLanguage('de', enabled: true, default: false, order: 3);
+        $this->addRoot(1, null, 0, 'content');
+        $this->addTranslation(1, 'cs', CmsPublicationState::Published, 'Page', '2020-01-01');
+        $this->addTranslation(1, 'en', CmsPublicationState::Published, 'Page', '2020-01-01');
+        foreach (['cs', 'en', 'de'] as $language) {
+            $this->addRoute(1, $language, 'page');
+        }
+
+        $reader = $this->reader();
+        self::assertNotNull($reader->record(1, $this->locale()));
+        self::assertNull($reader->record(999, $this->locale()));
+        self::assertNull($reader->record(1, PublicLocaleResolution::route('cs', 'en', 'page')));
+        self::assertNull($reader->record(1, PublicLocaleResolution::route('cs', 'de', 'page')));
+
+        $this->database()->statement("UPDATE cms_page_translation SET title = ' ' WHERE page_id = 1");
+        self::assertNull($reader->record(1, $this->locale()));
+    }
+
+    public function testRecordFollowsMovesAcrossStructuralAncestors(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $this->addRoot(1, null, 0, 'content');
+        $this->addRoot(2, 1, 0, 'content');
+        $this->addRoot(3, 2, 0, 'content');
+        $this->addRoot(4, null, 0, 'content', deletedAt: '2020-01-01');
+        $this->addTranslation(2, 'cs', CmsPublicationState::Draft, 'Draft parent', null);
+        $this->addTranslation(3, 'cs', CmsPublicationState::Published, 'Child', '2020-01-01');
+        $this->addRoute(3, 'cs', 'child');
+
+        $reader = $this->reader();
+        self::assertSame('/child', $reader->record(3, $this->locale())?->getPublicUrl());
+        $this->database()->statement('UPDATE cms_page SET parent_id = 4 WHERE id = 2');
+        self::assertNull($reader->record(3, $this->locale()));
+    }
+
+    public function testRecordSelectsOneContentRowAsTheNumberOfPublishedPagesGrows(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $reader = $this->reader();
+        for ($id = 1; $id <= 1000; $id++) {
+            $this->addRoot($id, $id === 1 ? null : 1, 0, 'content');
+            $this->addTranslation($id, 'cs', CmsPublicationState::Published, 'Page ' . $id, '2020-01-01', content: '<p>' . $id . '</p>');
+            $this->addRoute($id, 'cs', 'page-' . $id);
+            if (!in_array($id, [25, 250, 1000], true)) {
+                continue;
+            }
+
+            $queries = [];
+            $observer = self::createStub(DatabaseObserverInterface::class);
+            $observer->method('queryCompleted')->willReturnCallback(
+                static function (string $sql, float $durationMs, bool $successful, array $bindings) use (&$queries): void {
+                    $queries[] = [$sql, $bindings];
+                },
+            );
+            $page = $this->environment()->getInstrumentation()->collect(
+                fn() => $reader->record($id, $this->locale()),
+                $observer,
+            );
+
+            self::assertSame('<p>' . $id . '</p>', $page?->getContent());
+            self::assertCount(2, $queries);
+            [$sql, $bindings] = $queries[0];
+            $contentRows = $this->database()->select($sql, $bindings);
+            self::assertCount(1, $contentRows, 'Published pages: ' . $id);
+            self::assertSame($page->getContent(), $contentRows[0]['content']);
+        }
+    }
+
     public function testTreeNavigationPreservesSiblingOrderAndBatchesHydration(): void
     {
         $this->addLanguage('cs', enabled: true, default: true, order: 1);
@@ -197,8 +272,26 @@ final class PublishedPageReadModelTest extends TestCase
         $this->addRoute(1, 'cs', 'public');
         $this->addRoute(2, 'cs', 'draft');
 
+        $this->addRoot(3, 2, 0, 'content');
+        $this->addTranslation(3, 'cs', CmsPublicationState::Published, 'Child', '2020-01-01 00:00:00', 'Archive 50%');
+        $this->addRoute(3, 'cs', 'child');
+        $this->addRoot(4, null, 0, 'content', deletedAt: '2025-01-01 00:00:00');
+        $this->addRoot(5, 4, 0, 'content');
+        $this->addTranslation(5, 'cs', CmsPublicationState::Published, 'Archive', '2020-01-01 00:00:00');
+        $this->addRoute(5, 'cs', 'hidden-child');
+
         $reader = $this->reader();
-        self::assertSame([1], $this->ids($reader->search($this->locale(), 'Archive')));
+        self::assertSame([1, 3], $this->ids($reader->search($this->locale(), 'Archive')));
+        $matches = $reader->searchSummaries($this->locale(), ' Archive ', limit: 1);
+        self::assertCount(1, $matches);
+        self::assertSame(1, $matches[0]->getId());
+        self::assertSame('<p>Archive body</p>', $matches[0]->getDescription());
+        $escaped = $reader->searchSummaries($this->locale(), '%');
+        self::assertCount(1, $escaped);
+        self::assertSame(3, $escaped[0]->getId());
+        self::assertSame('/child', $escaped[0]->getPublicUrl());
+        self::assertSame('Archive 50%', $escaped[0]->getDescription());
+        self::assertSame([], $reader->searchSummaries($this->locale(), 'Draft'));
         self::assertSame([], $reader->search($this->locale(), 'Draft'));
     }
 
@@ -215,6 +308,16 @@ final class PublishedPageReadModelTest extends TestCase
         }
         $reader = $this->reader();
         $locale = $this->locale();
+
+        $links = $this->environment()->getInstrumentation()->collect(
+            static function (DatabaseMeasurements $measurements) use ($reader, $locale): array {
+                $links = iterator_to_array($reader->links($locale));
+                self::assertSame(1, $measurements->queryCount());
+
+                return $links;
+            },
+        );
+        self::assertSame(['/root', '/root/child', '/en/root', '/en/root/child'], array_map(static fn($link): string => $link->getPublicUrl(), $links));
 
         $alternatives = $reader->languageAlternatives(2, $locale);
         self::assertSame(['cs', 'en'], array_map(static fn($alternative): string => $alternative->getLocale(), $alternatives));
@@ -234,9 +337,43 @@ final class PublishedPageReadModelTest extends TestCase
         self::assertSame('2026-01-04', $entries[1]->getUpdatedAt()->format('Y-m-d'));
     }
 
+    public function testTargetedLinksReadOnlyAvailableTranslationsInOneBatch(): void
+    {
+        $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $this->addLanguage('en', enabled: false, default: false, order: 2);
+        $this->addRoot(1, null, 0, 'untranslated-parent');
+        $this->addRoot(2, 1, 0, 'rules');
+        $this->addRoot(3, null, 0, 'deleted-parent', deletedAt: '2020-01-01');
+        $this->addRoot(4, 3, 0, 'hidden-child');
+        $this->addRoot(5, null, 0, 'other');
+        foreach ([2, 4, 5] as $id) {
+            foreach (['cs', 'en'] as $locale) {
+                $this->addTranslation($id, $locale, CmsPublicationState::Published, 'Page', '2020-01-01');
+                $this->addRoute($id, $locale, 'page-' . $id);
+            }
+        }
+        $this->addRoot(6, null, 0, 'draft');
+        $this->addTranslation(6, 'cs', CmsPublicationState::Draft, 'Draft', null);
+        $this->addRoute(6, 'cs', 'draft');
+        $reader = $this->reader();
+        $resolution = $this->locale();
+
+        $this->environment()->getInstrumentation()->collect(
+            static function (DatabaseMeasurements $measurements) use ($reader, $resolution): void {
+                $links = iterator_to_array($reader->links($resolution, ['rules', 2, 2, 4, 6, 999]));
+                self::assertCount(1, $links);
+                self::assertSame('/page-2', $links[0]->getPublicUrl());
+                self::assertSame(1, $measurements->queryCount());
+            },
+        );
+    }
+
     public function testUnavailableModuleShortCircuitsEveryPublicProjection(): void
     {
         $this->addLanguage('cs', enabled: true, default: true, order: 1);
+        $this->addRoot(1, null, 0, 'content');
+        $this->addTranslation(1, 'cs', CmsPublicationState::Published, 'Page', '2020-01-01');
+        $this->addRoute(1, 'cs', 'page');
         $reader = $this->environment()->createReader(moduleEnabled: false);
 
         self::assertNull($reader->record(1, $this->locale()));

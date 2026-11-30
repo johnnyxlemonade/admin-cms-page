@@ -98,16 +98,15 @@ final class PublishedPageSqlParityTest extends TestCase
             );
             $expectedFingerprints = [
                 'record' => [
-                    '2b35324803bb86956569a7d100c720d12a228491093b91e4b22d4b52d0f9014a',
+                    '0eb61c28bd357fe9d6a73bc5d6d9199157978e9345c2bbb8be8771a89791d299',
                     'b8e18085727b07c17bf894d82f7b5acac0200c5f01effdcd8294cde9f2ea44f0',
                 ],
                 'search' => [
-                    '2b35324803bb86956569a7d100c720d12a228491093b91e4b22d4b52d0f9014a',
-                    '4278193ff19b73e54f7374d3ae91db7d61f1cd5b3aad7a2dcf9d970d2d48ab9f',
+                    '5c1a3adfd5133c4121c78c612203a81fd5b315b1a7db650ec2fd5207b06038a7',
                     '4f6001b5be70dcc3b27a5186890931f2fc79693a92f6fa88273d061da7d1e831',
                 ],
                 'parent' => [
-                    '2b35324803bb86956569a7d100c720d12a228491093b91e4b22d4b52d0f9014a',
+                    '0eb61c28bd357fe9d6a73bc5d6d9199157978e9345c2bbb8be8771a89791d299',
                     'b8e18085727b07c17bf894d82f7b5acac0200c5f01effdcd8294cde9f2ea44f0',
                 ],
                 'children' => [
@@ -136,7 +135,7 @@ final class PublishedPageSqlParityTest extends TestCase
             self::assertSame(
                 [
                     'record' => 2,
-                    'search' => 3,
+                    'search' => 2,
                     'parent' => 2,
                     'children' => 2,
                     'ancestors' => 2,

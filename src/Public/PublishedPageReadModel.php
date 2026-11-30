@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Lemonade\Cms\Page\Public;
 
-use InvalidArgumentException;
 use Lemonade\Admin\File\FileReadModel;
 use Lemonade\Cms\Page\Public\Internal\PublishedPageHydrator;
 use Lemonade\Cms\Page\Public\Internal\PublishedPageSelector;
@@ -24,7 +23,7 @@ use Lemonade\Cms\Routing\Module\PublicModuleStateResolverInterface;
 use Lemonade\Framework\Database\Database;
 
 /**
- * Provides public page reads over locale-specific visible tree snapshots
+ * Reads published page translations and their visible hierarchy
  */
 final readonly class PublishedPageReadModel
 {
@@ -55,7 +54,7 @@ final readonly class PublishedPageReadModel
             return null;
         }
 
-        $row = $this->selector->tree($language, date('Y-m-d H:i:s'))->get($pageId);
+        $row = $this->selector->record($pageId, $language, date('Y-m-d H:i:s'));
 
         return $row === null ? null : $this->hydrator->hydrate([$row], $locale)[0];
     }
@@ -67,20 +66,17 @@ final readonly class PublishedPageReadModel
      */
     public function search(PublicLocaleResolution $locale, string $term, int $limit = 50): array
     {
-        if ($limit < 1) {
-            throw new InvalidArgumentException('Page search limit must be positive.');
-        }
+        return $this->hydrator->hydrate($this->selector->search($locale, $term, $limit), $locale);
+    }
 
-        $language = $this->selector->visibleLocale($locale);
-        $term = trim($term);
-        if ($language === null || $term === '') {
-            return [];
-        }
-
-        $tree = $this->selector->tree($language, date('Y-m-d H:i:s'));
-        $rows = $this->selector->search($tree, $language, $term, $limit);
-
-        return $this->hydrator->hydrate($rows, $locale);
+    /**
+     * Returns matching page titles, URLs and summary text without loading media
+     *
+     * @return list<PublishedPageSummary>
+     */
+    public function searchSummaries(PublicLocaleResolution $locale, string $term, int $limit = 50): array
+    {
+        return $this->selector->searchSummaries($locale, $term, $limit);
     }
 
     /**
@@ -158,6 +154,36 @@ final readonly class PublishedPageReadModel
         }
 
         return $alternatives;
+    }
+
+    /**
+     * Returns canonical URLs of published page translations in enabled language order
+     *
+     * @return array<string,string>
+     */
+    public function languageAlternativeUrls(int $pageId, PublicLocaleResolution $locale): array
+    {
+        if ($locale->getLocale() === null) {
+            return [];
+        }
+
+        $alternatives = [];
+        foreach ($this->selector->links($locale, [$pageId]) as $link) {
+            $alternatives[$link->getLocale()] = $link->getPublicUrl();
+        }
+
+        return $alternatives;
+    }
+
+    /**
+     * Yields lightweight canonical links across enabled locales, in language order
+     *
+     * @param list<int|string>|null $targets Page IDs or template keys, null selects all links
+     * @return iterable<PublishedPageLink>
+     */
+    public function links(PublicLocaleResolution $resolution, ?array $targets = null): iterable
+    {
+        yield from $this->selector->links($resolution, $targets);
     }
 
     /**
