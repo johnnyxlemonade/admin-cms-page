@@ -158,6 +158,7 @@ final readonly class PageModulePageProvider implements ModuleIndexPageProviderIn
         $ownerId = $page['owner_id'] === null ? null : (int) $page['owner_id'];
         $canAssignOwner = $this->authorization->hasPermission('cms.page.assign_owner')
             && $this->authorization->canForOwner('cms.page.view', 'cms.page.view_own', $ownerId);
+        $templateSelect = $this->templateSelect((string) ($page['template_key'] ?? ''));
 
         return new ModulePage(
             view: 'admin::editor',
@@ -172,7 +173,7 @@ final readonly class PageModulePageProvider implements ModuleIndexPageProviderIn
                         $ownerId,
                     ),
                     parentOptions: $this->parentOptions((int) $page['id']),
-                    templateOptions: $this->templateOptions((string) ($page['template_key'] ?? '')),
+                    templateOptions: $templateSelect['options'],
                     canAssignOwner: $canAssignOwner,
                     ownerOptions: $canAssignOwner ? $this->ownerOptions() : [],
                     context: $context,
@@ -199,6 +200,7 @@ final readonly class PageModulePageProvider implements ModuleIndexPageProviderIn
                         helpKey: 'admin.file_upload.attachments_help',
                     ),
                     otherPublishedLocale: $otherPublishedLocale,
+                    templateOptionLabelKeys: $templateSelect['optionLabelKeys'],
                 ),
                 'adminEditorContext' => new AdminEditorRenderContext(
                     values: [
@@ -341,18 +343,23 @@ final readonly class PageModulePageProvider implements ModuleIndexPageProviderIn
     /**
      * Builds template options and preserves an unavailable stored key
      *
-     * @return array<string,string>
+     * @return array{options:array<string,string>,optionLabelKeys:array<string,string>}
      */
-    private function templateOptions(string $currentTemplateKey): array
+    private function templateSelect(string $currentTemplateKey): array
     {
         $options = ['' => $this->translator->get('page.editor.template_none')];
+        $labelKeys = ['' => 'page.editor.template_none'];
         foreach ($this->templates->templates() as $template) {
             $options[$template->getKey()] = $this->translator->get($template->getLabelKey());
+            $labelKeys[$template->getKey()] = $template->getLabelKey();
         }
         if ($currentTemplateKey !== '' && !isset($options[$currentTemplateKey])) {
             $options[$currentTemplateKey] = $currentTemplateKey . ' — ' . $this->translator->get('page.editor.template_unavailable');
         }
 
-        return $options;
+        return [
+            'options' => $options,
+            'optionLabelKeys' => $labelKeys,
+        ];
     }
 }

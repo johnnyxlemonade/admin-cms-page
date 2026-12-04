@@ -70,11 +70,40 @@ final readonly class CmsPageServiceProvider implements ServiceProviderInterface,
             __DIR__ . '/Resources/lang',
             ModuleManifest::CODE,
         );
-        $container->get(ClientTranslationGroupRegistry::class)->register('page');
+
+        $clientTranslations = $container->get(ClientTranslationGroupRegistry::class);
+        $clientTranslations->register('page');
+        $this->registerTemplateTranslationGroups(
+            $clientTranslations,
+            $container->get(PageTemplateProviderInterface::class),
+        );
+
         $container->get(DataGridRegistry::class)->register(ModuleManifest::CODE, PageDataGrid::class);
         $container->get(ModulePageRegistry::class)->registerIndex(ModuleManifest::CODE, PageModulePageProvider::class);
         $container->get(ModulePageRegistry::class)->registerEditor(ModuleManifest::CODE, PageModulePageProvider::class);
         $container->get(EditorRegistry::class)->register(ModuleManifest::CODE, PageEditor::class);
         (new PageActionRegistrar($container->get(ModuleActionRegistry::class)))->register();
+    }
+
+    /**
+     * Exposes translation groups used by host-contributed page templates
+     */
+    private function registerTemplateTranslationGroups(
+        ClientTranslationGroupRegistry $groups,
+        PageTemplateProviderInterface $templates,
+    ): void {
+        foreach ($templates->templates() as $template) {
+            $separator = strpos($template->getLabelKey(), '.');
+            if ($separator === false) {
+                continue;
+            }
+
+            $group = substr($template->getLabelKey(), 0, $separator);
+            if (preg_match('/^[a-z][a-z0-9_-]*$/D', $group) !== 1) {
+                continue;
+            }
+
+            $groups->register($group);
+        }
     }
 }

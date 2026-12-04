@@ -54,6 +54,7 @@ final readonly class PageAdminEditorDefinitionFactory
      * @param array<string,string> $parentOptions
      * @param array<string,string> $templateOptions
      * @param array<int,string> $ownerOptions
+     * @param array<string,string> $templateOptionLabelKeys
      */
     public function create(
         array $page,
@@ -68,6 +69,7 @@ final readonly class PageAdminEditorDefinitionFactory
         ?AdminFileUploadCollection $galleryUpload = null,
         ?AdminFileUploadCollection $attachmentUpload = null,
         bool $otherPublishedLocale = false,
+        array $templateOptionLabelKeys = [],
     ): AdminEditorDefinition {
         $translation = $page['translations'][0] ?? [];
         $indexUrl = $this->urls->route($this->routes->managementRouteName('pages', 'index'), ['module' => 'pages']);
@@ -77,7 +79,14 @@ final readonly class PageAdminEditorDefinitionFactory
             ->saveBar(CmsEditorSaveBar::create())
             ->tab($this->contentTab($contentLocale, (int) ($translation['publication_state'] ?? 0), $canPublish))
             ->tab(SeoSection::tab(pathPrefix: $this->urlPrefix($translation), autoGenerateUrl: trim((string) ($translation['canonical_path'] ?? '')) === ''))
-            ->tab($this->settingsTab($parentOptions, $templateOptions, (int) ($translation['publication_state'] ?? 0), $canPublish, $otherPublishedLocale))
+            ->tab($this->settingsTab(
+                $parentOptions,
+                $templateOptions,
+                $templateOptionLabelKeys,
+                (int) ($translation['publication_state'] ?? 0),
+                $canPublish,
+                $otherPublishedLocale,
+            ))
             ->tab(CmsMediaSection::gallery('page', $galleryUpload))
             ->tab(CmsMediaSection::attachments('page', $attachmentUpload));
 
@@ -159,9 +168,16 @@ final readonly class PageAdminEditorDefinitionFactory
      *
      * @param array<string,string> $parentOptions
      * @param array<string,string> $templateOptions
+     * @param array<string,string> $templateOptionLabelKeys
      */
-    private function settingsTab(array $parentOptions, array $templateOptions, int $state, bool $canPublish, bool $otherPublishedLocale): AdminEditorTab
-    {
+    private function settingsTab(
+        array $parentOptions,
+        array $templateOptions,
+        array $templateOptionLabelKeys,
+        int $state,
+        bool $canPublish,
+        bool $otherPublishedLocale,
+    ): AdminEditorTab {
         return new AdminEditorTab(
             id: 'settings',
             label: '',
@@ -171,14 +187,16 @@ final readonly class PageAdminEditorDefinitionFactory
                     new FieldColumn(
                         Field::select('parent_id', labelKey: 'page.fields.parent')
                             ->help('', 'page.fields.parent_help')
-                            ->options($parentOptions),
+                            ->options($parentOptions)
+                            ->optionLabelKeys(['' => 'page.editor.root']),
                         md: 6,
                     ),
                     new FieldColumn(
                         Field::select('template_key', labelKey: 'page.fields.template')
                             ->help('', 'admin.cms_validation.required_help')
                             ->attributes(CmsPublicationSection::requiredAttributes($state, $canPublish, $otherPublishedLocale))
-                            ->options($templateOptions),
+                            ->options($templateOptions)
+                            ->optionLabelKeys($templateOptionLabelKeys),
                         md: 6,
                     ),
                 ])],
