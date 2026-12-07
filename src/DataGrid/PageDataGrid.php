@@ -14,10 +14,10 @@ declare(strict_types=1);
 
 namespace Lemonade\Cms\Page\DataGrid;
 
-use DateTimeImmutable;
 use Lemonade\Admin\Action\Presentation\ModuleActionPresentationFactory;
 use Lemonade\Admin\Authorization\AuthorizationService;
 use Lemonade\Admin\DataGrid\Action\DataGridRowActionDefinition;
+use Lemonade\Admin\DataGrid\Cell\DateTimeCell;
 use Lemonade\Admin\DataGrid\Cell\ScalarCell;
 use Lemonade\Admin\DataGrid\Cell\StackedCell;
 use Lemonade\Admin\DataGrid\Cell\StatusCell;
@@ -486,32 +486,16 @@ final readonly class PageDataGrid implements DataGridProviderInterface
     {
         $date = trim((string) $date);
         $actor = trim((string) $actor);
+        $dateCell = DateTimeCell::fromDatabase(
+            value: $date,
+            locale: $this->translator->locale(),
+            includeSeconds: false,
+        );
 
         return new StackedCell(
-            value: $this->formatDateTime($date),
+            value: (string) $dateCell->displayValue(),
             secondary: $date === '' || $actor === '' ? '—' : $actor,
         );
-    }
-
-    /**
-     * Formats a date without seconds in the Admin locale
-     */
-    private function formatDateTime(mixed $value): string
-    {
-        $text = trim((string) $value);
-        if ($text === '') {
-            return '—';
-        }
-
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $text);
-        if ($date === false) {
-            return $text;
-        }
-
-        return $date->format(match ($this->translator->locale()) {
-            'en' => 'M j, Y H:i',
-            default => 'd. m. Y H:i',
-        });
     }
 
     /**
