@@ -1,0 +1,21 @@
+# Changelog
+
+## 1.0.2 - 2026-12-07
+
+### Changed
+
+- Replaced local administration date formatting with Admin Platform
+  `DateTimeCell::fromDatabase()` while retaining locale-specific minute precision.
+
+### CI/CD Security
+
+- Pinned external GitHub Actions to verified commit SHAs, disabled persisted checkout credentials in
+  read-only workflows and added Dependabot updates for GitHub Actions.
+
+### Development Dependencies
+
+- Pinned PHPStan to `2.4.0`.
+
+### Documentation
+
+- Added a security policy for the current stable release and private vulnerability reporting.

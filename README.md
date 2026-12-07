@@ -12,7 +12,7 @@ publication state.
 ## Requirements
 
 - PHP 8.3 or newer, tested on PHP 8.3–8.6.
-- Lemonade Framework, Admin Platform and CMS Core `^1.0`.
+- Lemonade Framework and CMS Core `^1.0`, and Admin Platform `^1.2`.
 
 ## Installation
 
