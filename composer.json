@@ -1,6 +1,6 @@
 {
   "name": "johnnyxlemonade/admin-cms-page",
-  "description": "Hierarchical localized CMS pages for Lemonade Admin.",
+  "description": "Hierarchical localized page management with templates, SEO and publication workflows for Lemonade CMS.",
   "type": "library",
   "license": "Apache-2.0",
   "authors": [
