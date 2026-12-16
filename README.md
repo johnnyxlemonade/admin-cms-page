@@ -12,12 +12,12 @@ publication state.
 ## Requirements
 
 - PHP 8.3 or newer, tested on PHP 8.3–8.6.
-- Lemonade Framework and CMS Core `^1.0`, and Admin Platform `^1.2`.
+- Lemonade Framework, CMS Core and Admin Platform `^2.0`.
 
 ## Installation
 
 ```bash
-composer require johnnyxlemonade/admin-cms-page:^1.0
+composer require johnnyxlemonade/admin-cms-page:^2.0
 ```
 
 Composer discovers the module automatically. Run the host's migrations,
